@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { Capacitor } from '@capacitor/core';
 
 export type PublicEnv = Partial<
   Record<'VITE_SUPABASE_URL' | 'VITE_SUPABASE_ANON_KEY' | 'VITE_SITE_URL', string>
@@ -83,7 +84,8 @@ export function getSupabaseAvailability(env: PublicEnv = import.meta.env): Supab
     client: createClient(supabaseUrl, anonKey, {
       auth: {
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: !Capacitor.isNativePlatform(),
+        flowType: Capacitor.isNativePlatform() ? 'pkce' : 'implicit',
         persistSession: true
       }
     }),

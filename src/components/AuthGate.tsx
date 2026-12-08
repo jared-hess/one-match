@@ -1,82 +1,110 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { signInWithGoogle } from '../lib/auth';
+import { useEffect, useState } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
 import { getSupabase } from '../lib/supabase';
-import { PageShell } from './PageShell';
+import { fetchOwnProfile } from '../lib/profiles';
+import { signInWithGoogle } from '../lib/auth';
+import type { Profile } from '../types';
+import { ProfileForm } from './normal/ProfileForm';
+import { ACTIVE_DEMO_ACCOUNT } from '../lib/demoMode';
+import { AppShell } from './AppShell';
 
-type AuthGateProps = {
-  children: ReactNode;
-};
-
-export function AuthGate({ children }: AuthGateProps) {
-  const supabase = getSupabase();
-  const [status, setStatus] = useState<'checking' | 'ready' | 'signed-out' | 'unavailable'>(
-    supabase.available ? 'checking' : 'unavailable'
+export function AuthGate() {
+  const backend = getSupabase();
+  const [userId, setUserId] = useState<string | null | undefined>(
+    backend.available ? undefined : null
   );
-
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    let mounted = true;
-
-    if (!supabase.available) {
-      return;
-    }
-
-    supabase.client.auth.getSession().then(({ data }) => {
-      if (mounted) {
-        setStatus(data.session ? 'ready' : 'signed-out');
-      }
+    if (!backend.available) return;
+    const { data } = backend.client.auth.onAuthStateChange((_event, session) => {
+      if (!session) sessionStorage.removeItem(ACTIVE_DEMO_ACCOUNT);
+      setUserId(session?.user.id ?? null);
+      setBusy(false);
     });
-
-    return () => {
-      mounted = false;
-    };
-  }, [supabase]);
-
-  if (status === 'ready') {
-    return <>{children}</>;
+    return () => data.subscription.unsubscribe();
+  }, [backend]);
+  async function signIn() {
+    setError(false);
+    setBusy(true);
+    try {
+      await signInWithGoogle();
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
   }
-
-  if (status === 'unavailable') {
-    return (
-      <PageShell
-        eyebrow="Setup needed"
-        title="Live DateJared is waiting for Supabase keys."
-        description={supabase.available ? '' : supabase.reason}
-      >
-        <p className="rounded-3xl border border-blush-100 bg-cream-50/80 p-4 text-sm leading-6 text-ink-600">
-          The route exists and renders safely without crashing. Add the public Vite Supabase URL and
-          anon key to enable Google sign-in.
-        </p>
-      </PageShell>
-    );
-  }
-
-  if (status === 'signed-out') {
-    return (
-      <PageShell
-        eyebrow="Sign in"
-        title="This DateJared room is private."
-        description="Use Google sign-in to enter the MVP routes once Supabase auth is configured."
-      >
-        <button
-          className="rounded-full bg-blush-500 px-5 py-3 text-sm font-bold text-cream-50 shadow-glow"
-          onClick={() => void signInWithGoogle()}
-          type="button"
-        >
-          Continue with Google
-        </button>
-        <Link className="ml-4 text-sm font-bold text-blush-600" to="/">
-          Back to welcome
-        </Link>
-      </PageShell>
-    );
-  }
-
+  if (userId === undefined) return <main aria-busy="true" />;
+  if (userId) return <SignedInApp key={userId} />;
   return (
-    <PageShell
-      eyebrow="Loading"
-      title="Preparing your DateJared room."
-      description="Checking the local session before opening this route."
+    <main className="sign-in-screen">
+      <div className="sign-in-brand">
+        <img src="/brand-mark.svg" alt="" width="80" height="80" />
+        <h1>
+          Date<span>Jared</span>
+        </h1>
+      </div>
+      <div className="sign-in-action">
+        <button className="google-sign-in" disabled={busy} aria-busy={busy} onClick={signIn}>
+          <img src="/google-sign-in-light.png" alt="Sign in with Google" />
+        </button>
+        {error && <p role="alert">Sign-in is unavailable. Please try again.</p>}
+      </div>
+    </main>
+  );
+}
+
+function SignedInApp() {
+  const { pathname } = useLocation();
+  const [profile, setProfile] = useState<Profile | null | undefined>();
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState(false);
+  function refresh() {
+    setError(false);
+    setProfile(undefined);
+    setAttempt((value) => value + 1);
+  }
+  useEffect(() => {
+    let active = true;
+    fetchOwnProfile()
+      .then((value) => {
+        if (active) setProfile(value);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+  if (error)
+    return (
+      <main className="p-6">
+        <p>Couldn’t load your account.</p>
+        <button onClick={refresh}>Try again</button>
+      </main>
+    );
+  if (profile === undefined) return <main aria-busy="true" />;
+  const operator = profile?.role === 'operator';
+  if (
+    operator &&
+    sessionStorage.getItem(ACTIVE_DEMO_ACCOUNT) === profile.user_id &&
+    pathname !== '/operator/demo'
+  )
+    return <Navigate to="/operator/demo" replace />;
+  if (operator && !pathname.startsWith('/operator')) return <Navigate to="/operator" replace />;
+  if (!operator && pathname.startsWith('/operator')) return <Navigate to="/" replace />;
+  if (!operator && (!profile?.age_confirmed || !profile.onboarding_completed_at))
+    return (
+      <main className="mx-auto max-w-md p-5">
+        <ProfileForm profile={profile} onComplete={refresh} />
+      </main>
+    );
+  return (
+    <AppShell
+      accountId={profile!.user_id}
+      navigation={pathname === '/operator/demo' ? undefined : operator ? 'operator' : 'participant'}
     />
   );
 }

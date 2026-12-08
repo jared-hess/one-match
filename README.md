@@ -30,6 +30,7 @@ Use these exact commands:
 
 - `npm run dev`
 - `npm run build`
+- `npm run deploy:staging`
 - `npm run preview`
 - `npm run lint`
 - `npm run typecheck`
@@ -88,6 +89,43 @@ VITE_APP_SCHEME=<custom app scheme>
 npm run dev
 ```
 
+## Deploy web staging
+
+Use Node.js 22 or later and run `npm ci`. Copy `.env.staging.example` to
+`.env.staging` and fill in the values there or export them in your shell.
+
+- **Supabase** requires a personal access token, organization ID, and database password.
+  Use a unique project name in your organization and choose a region. For a dedicated
+  staging project you already created, set its ref and use its existing database password.
+- **Cloudflare Pages** requires an account ID and an API token with account-level
+  Cloudflare Pages Edit permission. Choose a dedicated Direct Upload project name.
+  The command creates it with `staging` as its production branch.
+- **Google OAuth** requires a Web application client ID and secret. If the consent screen
+  is in testing, add the operator and participant Google accounts as test users.
+  In Google Cloud, register the exact authorized redirect URI printed by the deploy
+  command, `https://<supabase-ref>.supabase.co/auth/v1/callback`.
+- **Operator bootstrap** uses the optional `STAGING_OPERATOR_EMAIL` from your local config.
+  Sign in with that Google account once, then rerun to grant the operator role.
+  The deploy creates an operator profile if the account has no profile yet.
+
+Run `npm run deploy:staging`. Use the printed Pages URL to test. Keep the same project
+settings when rerunning and run one deployment at a time. The seed inserts missing
+starter profiles and preserves edits to existing ones. Keep provider credentials in
+the local env file. Vite receives the project's public URL and anonymous key.
+
+### Verify the pilot
+
+1. From a fresh deployment, sign in as the operator, rerun with
+   `STAGING_OPERATOR_EMAIL` set, and open `/operator`. Edit a starter profile and
+   upload a photo. Verify the edit survives another deploy.
+2. In a separate browser profile, open `/swipe` while signed out and verify only Google sign-in appears.
+   Complete sign-in and profile setup, then like a card. Verify the like appears in `/operator/inbound`.
+   From the operator home, open Demo mode and swipe a card. Verify the inbox is unchanged.
+3. Match back as the operator. Open both chat views and exchange messages in both
+   directions. Verify both messages arrive without refreshing and persist after reload.
+4. Open a conversation URL from a third account and confirm that it cannot read or
+   send messages. Refresh a deep link directly to verify SPA routing.
+
 ## Supabase setup
 
 Backend contract files are under `supabase/`.
@@ -95,7 +133,7 @@ Backend contract files are under `supabase/`.
 ### Apply migration and seed
 
 1. Create or select a Supabase project.
-2. Apply `supabase/migrations/001_initial_schema.sql`.
+2. Apply all SQL files under `supabase/migrations/` in order.
 3. Apply `supabase/seed.sql`.
 4. Confirm the expected public tables and RPCs in migration and seed files.
 
@@ -141,12 +179,9 @@ Use placeholders only. Do not commit private emails or real auth IDs.
 
 ### Storage setup
 
-Set up these buckets in Supabase Storage:
-
-- `<operator profile bucket>` (public read, operator-only writes)
-- optional `<user profile bucket>` (private)
-
-Use migration and seed SQL as the source of truth for your bucket and policy names.
+The migrations create the public `discovery-profile-photos` bucket with
+operator-only uploads and add messages to the Realtime publication. Starter
+profiles use the built-in card background until the operator uploads photos.
 
 ## Capacitor and Android identity
 
@@ -183,6 +218,20 @@ npm run android:run
 ```
 
 Re-run `npm run cap:sync` after major route, manifest, icon, or web build changes.
+
+### Test against web staging on Android
+
+Run `npm run deploy:staging` to update the staging OAuth redirect allowlist and
+produce a web bundle with the public staging Supabase settings. Run
+`npm exec -- capacitor sync android` to copy that bundle into Android, then run
+the debug configuration from Android Studio on the Pixel emulator. A Gradle
+debug build writes `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+DateJared opens Google sign-in in the emulator browser. Keep the Google OAuth
+redirect URI pointed at Supabase. Supabase then returns Android users to
+`datejared://auth/callback`, where the app exchanges the authorization code.
+On the emulator's first Chrome launch, finish Chrome setup before testing Google
+sign-in. Use a separate Google account from the web operator.
 
 ## Linux/WSL Android debug APK build
 

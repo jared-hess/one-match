@@ -1,33 +1,40 @@
-import { Heart, MessageCircle, Settings, Sparkles } from 'lucide-react';
+import { Heart, MessageCircle, Settings, Inbox } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 
 const navItems = [
-  { to: '/swipe', label: 'Swipe', icon: Heart },
-  { to: '/match', label: 'Match', icon: Sparkles },
+  { to: '/swipe', label: 'Discover', icon: Heart },
   { to: '/messages', label: 'Messages', icon: MessageCircle },
   { to: '/settings', label: 'Settings', icon: Settings }
 ];
 
-export function BottomNav() {
+const operatorItems = [
+  { to: '/operator', label: 'Home', icon: Heart },
+  { to: '/operator/inbound', label: 'Likes', icon: Inbox },
+  { to: '/operator/messages', label: 'Messages', icon: MessageCircle },
+  { to: '/operator/settings', label: 'Settings', icon: Settings }
+];
+
+export function BottomNav({ operator }: { operator: boolean }) {
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md px-4 pb-4"
+      className="app-nav fixed inset-x-0 bottom-0 z-20 border-t border-blush-100 bg-white"
       aria-label="Primary navigation"
     >
-      <div className="grid grid-cols-4 rounded-[1.75rem] border border-white/80 bg-white/86 p-2 shadow-card backdrop-blur-xl">
-        {navItems.map((item) => (
+      <div className="mx-auto grid max-w-md grid-flow-col auto-cols-fr px-3 pt-1">
+        {(operator ? operatorItems : navItems).map((item) => (
           <NavLink
             className={({ isActive }) =>
-              `flex flex-col items-center gap-1 rounded-2xl px-2 py-2 text-[0.68rem] font-bold transition ${
+              `flex flex-col items-center gap-1 rounded-xl px-2 py-2  text-[0.68rem] font-bold transition ${
                 isActive
-                  ? 'bg-blush-500 text-cream-50 shadow-glow'
+                  ? 'bg-blush-50 text-merlot-900'
                   : 'text-ink-600 hover:bg-blush-50 hover:text-merlot-900'
               }`
             }
+            end={item.to === '/operator'}
             key={item.to}
             to={item.to}
           >
-            <item.icon className="h-4 w-4" aria-hidden="true" />
+            <item.icon className="h-5 w-5" aria-hidden="true" />
             {item.label}
           </NavLink>
         ))}

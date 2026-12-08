@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { isProfileCompleteForJared } from '../../lib/relationships';
+import { isProfileCompleteForOperator } from '../../lib/relationships';
 import type { InboundRelationshipContext } from '../../types';
 import { RelationshipStatusBadge } from './RelationshipStatusBadge';
 
@@ -59,7 +59,7 @@ export function InboundLikeCard({ context }: InboundLikeCardProps) {
             Profile
           </p>
           <p className="mt-2 font-bold text-merlot-900">
-            {isProfileCompleteForJared(userProfile) ? 'Complete' : 'Incomplete'}
+            {isProfileCompleteForOperator(userProfile) ? 'Complete' : 'Incomplete'}
           </p>
         </div>
       </div>
@@ -81,7 +81,7 @@ export function InboundLikeCard({ context }: InboundLikeCardProps) {
       </dl>
       <Link
         className="mt-5 inline-flex rounded-full bg-blush-500 px-5 py-3 text-sm font-extrabold text-cream-50 shadow-glow"
-        to={`/jared/inbound/${relationship.id}`}
+        to={`/operator/inbound/${relationship.id}`}
       >
         Review inbound like
       </Link>

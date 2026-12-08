@@ -1,7 +1,10 @@
 import type { Session, User } from '@supabase/supabase-js';
+import { Capacitor } from '@capacitor/core';
 import { getAuthCallbackUrl, getSupabase } from './supabase';
 import { fetchOwnProfile } from './profiles';
 import type { Profile } from '../types';
+
+export const ANDROID_AUTH_CALLBACK = 'datejared://auth/callback';
 
 export type AuthState = {
   session: Session | null;
@@ -56,15 +59,23 @@ export async function signInWithGoogle(): Promise<void> {
     throw new Error(supabase.reason);
   }
 
-  const { error } = await supabase.client.auth.signInWithOAuth({
+  const native = Capacitor.isNativePlatform();
+  const { data, error } = await supabase.client.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: getAuthCallbackUrl()
+      redirectTo: native ? ANDROID_AUTH_CALLBACK : getAuthCallbackUrl(),
+      skipBrowserRedirect: native
     }
   });
 
   if (error) {
     throw error;
+  }
+
+  if (native) {
+    if (!data.url) throw new Error('Google sign-in did not return a browser URL.');
+    const { Browser } = await import('@capacitor/browser');
+    await Browser.open({ url: data.url });
   }
 }
 
@@ -92,17 +103,13 @@ export function getPostAuthRoute(profile: Profile | null): string {
     return '/complete-profile';
   }
 
-  if (profile.role === 'jared') {
-    return '/jared';
+  if (profile.role === 'operator') {
+    return '/operator';
   }
 
   if (!profile.age_confirmed || !profile.onboarding_completed_at) {
-    return '/onboarding';
+    return '/complete-profile';
   }
 
   return '/swipe';
-}
-
-export function isJaredProfile(profile: Profile | null): boolean {
-  return profile?.role === 'jared';
 }

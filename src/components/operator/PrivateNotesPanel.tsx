@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import type { JaredNote } from '../../types';
+import type { OperatorNote } from '../../types';
 
 type PrivateNotesPanelProps = {
-  notes: JaredNote[];
+  notes: OperatorNote[];
   onAddNote: (note: string) => Promise<string | null>;
 };
 
@@ -44,7 +44,7 @@ export function PrivateNotesPanel({ notes, onAddNote }: PrivateNotesPanelProps) 
       </p>
       <form className="mt-4 space-y-3" onSubmit={(event) => void handleSubmit(event)}>
         <textarea
-          className="min-h-28 w-full rounded-3xl border border-blush-100 bg-cream-50/80 p-4 text-sm leading-6 text-ink-900 outline-none focus:border-blush-500"
+          className="min-h-28 w-full border border-blush-100 bg-cream-50/80 p-4 text-sm leading-6 text-ink-900 outline-none focus:border-blush-500"
           onChange={(event) => setNote(event.target.value)}
           placeholder="Add context Jared should remember before deciding."
           value={note}

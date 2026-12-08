@@ -1,53 +1,39 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DemoCompletionScreen } from './components/demo/DemoCompletionScreen';
-import { DemoLauncher } from './components/demo/DemoLauncher';
-import { DemoSwipeFlow } from './components/demo/DemoSwipeFlow';
-import { InboundLikeCard } from './components/jared/InboundLikeCard';
-import { InboundLikeDetail } from './components/jared/InboundLikeDetail';
-import { JaredProfileForm } from './components/jared/JaredProfileForm';
-import { JaredProfilePreview } from './components/jared/JaredProfilePreview';
-import { RelationshipStatusBadge } from './components/jared/RelationshipStatusBadge';
+import { InboundLikeCard } from './components/operator/InboundLikeCard';
+import { InboundLikeDetail } from './components/operator/InboundLikeDetail';
+import { DiscoveryProfileForm } from './components/operator/DiscoveryProfileForm';
+import { DiscoveryProfilePreview } from './components/operator/DiscoveryProfilePreview';
+import { RelationshipStatusBadge } from './components/operator/RelationshipStatusBadge';
 import { ChatThread } from './components/messages/ChatThread';
-import { fallbackJaredProfiles } from './data/jaredProfiles';
-import {
-  buildJaredDemoDeck,
-  DEMO_MODE_STORAGE_KEY,
-  endJaredDemoMode,
-  getJaredDemoState,
-  isDemoModeEnabled,
-  JARED_DEMO_STATE_KEY,
-  resetJaredDemoState
-} from './lib/demoMode';
-import { createJaredProfile } from './lib/jaredProfiles';
+import { fallbackDiscoveryProfiles } from './data/discoveryProfiles';
+import { createDiscoveryProfile } from './lib/discoveryProfiles';
 import { isMatchedOpenConversation, sendMessage } from './lib/messages';
 import {
-  addJaredNote,
-  isProfileCompleteForJared,
+  addOperatorNote,
+  isProfileCompleteForOperator,
   matchRelationshipBack
 } from './lib/relationships';
 import {
-  getJaredProfilePhotoStoragePath,
-  JARED_PROFILE_PHOTOS_BUCKET,
-  uploadJaredProfilePhoto
+  getDiscoveryProfilePhotoStoragePath,
+  DISCOVERY_PROFILE_PHOTOS_BUCKET,
+  uploadDiscoveryProfilePhoto
 } from './lib/storage';
-import {
-  getLocalSwipes,
-  getQueuedSwipes,
-  LOCAL_SWIPES_KEY,
-  QUEUED_SWIPES_KEY,
-  recordAnonymousSwipe,
-  recordSwipe,
-  VIEWED_COUNT_KEY
-} from './lib/swipes';
+import { recordSwipe } from './lib/swipes';
 import { getSupabaseAvailability } from './lib/supabase';
+import { SwipeDeck } from './components/normal/SwipeDeck';
+import * as backend from './lib/supabase';
+import * as profiles from './lib/profiles';
+import * as photoStorage from './lib/storage';
+import * as discovery from './lib/discoveryProfiles';
+import * as swipes from './lib/swipes';
 import { createTestRouter } from './router';
 import type {
   Conversation,
   InboundRelationshipContext,
-  JaredProfileInsert,
-  JaredProfileUpdate,
+  DiscoveryProfileInsert,
+  DiscoveryProfileUpdate,
   Message,
   Relationship
 } from './types';
@@ -59,10 +45,10 @@ function createInboundContext(
     relationship: {
       id: 'relationship-id',
       user_id: 'user-id',
-      jared_user_id: 'jared-user-id',
+      operator_user_id: 'operator-user-id',
       status: 'pending',
-      first_liked_profile_id: fallbackJaredProfiles[0].id,
-      latest_liked_profile_id: fallbackJaredProfiles[1].id,
+      first_liked_profile_id: fallbackDiscoveryProfiles[0].id,
+      latest_liked_profile_id: fallbackDiscoveryProfiles[1].id,
       decided_at: null,
       created_at: '2026-06-12T00:00:00.000Z',
       updated_at: '2026-06-12T00:00:00.000Z'
@@ -84,10 +70,10 @@ function createInboundContext(
       created_at: '2026-06-12T00:00:00.000Z',
       updated_at: '2026-06-12T00:00:00.000Z'
     },
-    likedProfiles: [fallbackJaredProfiles[0], fallbackJaredProfiles[1]],
-    passedProfiles: [fallbackJaredProfiles[2]],
-    firstLikedProfile: fallbackJaredProfiles[0],
-    latestLikedProfile: fallbackJaredProfiles[1],
+    likedProfiles: [fallbackDiscoveryProfiles[0], fallbackDiscoveryProfiles[1]],
+    passedProfiles: [fallbackDiscoveryProfiles[2]],
+    firstLikedProfile: fallbackDiscoveryProfiles[0],
+    latestLikedProfile: fallbackDiscoveryProfiles[1],
     notes: [],
     conversation: null,
     latestMessage: null,
@@ -99,10 +85,10 @@ function createRelationship(overrides: Partial<Relationship> = {}): Relationship
   return {
     id: 'relationship-id',
     user_id: 'user-id',
-    jared_user_id: 'jared-user-id',
+    operator_user_id: 'operator-user-id',
     status: 'matched',
-    first_liked_profile_id: fallbackJaredProfiles[0].id,
-    latest_liked_profile_id: fallbackJaredProfiles[0].id,
+    first_liked_profile_id: fallbackDiscoveryProfiles[0].id,
+    latest_liked_profile_id: fallbackDiscoveryProfiles[0].id,
     decided_at: '2026-06-12T00:00:00.000Z',
     created_at: '2026-06-12T00:00:00.000Z',
     updated_at: '2026-06-12T00:00:00.000Z',
@@ -115,7 +101,7 @@ function createConversation(overrides: Partial<Conversation> = {}): Conversation
     id: 'conversation-id',
     relationship_id: 'relationship-id',
     user_id: 'user-id',
-    jared_user_id: 'jared-user-id',
+    operator_user_id: 'operator-user-id',
     status: 'open',
     created_at: '2026-06-12T00:00:00.000Z',
     updated_at: '2026-06-12T00:00:00.000Z',
@@ -137,35 +123,55 @@ function createMessage(overrides: Partial<Message> = {}): Message {
 
 describe('App', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
-  it('renders the DateJared route shell', () => {
-    render(<RouterProvider router={createTestRouter(['/'])} />);
+  it.each([
+    '/',
+    '/swipe',
+    '/profile/card',
+    '/onboarding',
+    '/preferences',
+    '/match',
+    '/pending',
+    '/settings',
+    '/settings/profile',
+    '/messages',
+    '/operator',
+    '/operator/demo',
+    '/operator/profiles'
+  ])('requires sign-in on %s', async (path) => {
+    const list = vi.spyOn(discovery, 'listActiveDiscoveryProfiles');
+    render(<RouterProvider router={createTestRouter([path])} />);
+    expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Like' })).not.toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
+  });
 
-    expect(screen.getAllByText('DateJared').length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { name: /dating, optimized/i })).toBeInTheDocument();
-    expect(
-      screen.getByText(/focused discovery experience designed to reduce romantic decision fatigue/i)
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/exactly one person/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/browse Jared profiles/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /jared/i })).not.toBeInTheDocument();
+  it('shows the app identity and the branded Google button on the welcome screen', () => {
+    render(<RouterProvider router={createTestRouter(['/'])} />);
+    expect(screen.getByRole('heading', { name: /date\s*jared/i })).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'Sign in with Google' });
+    expect(button.querySelector('img')).toHaveAttribute('src', '/google-sign-in-light.png');
+    expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
   it('renders privacy and terms copy with Play Store safety boundaries', () => {
     render(<RouterProvider router={createTestRouter(['/privacy'])} />);
 
-    expect(screen.getByRole('heading', { name: /privacy policy mvp/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /privacy policy/i })).toBeInTheDocument();
     expect(screen.getByText(/18 or older/i)).toBeInTheDocument();
     expect(screen.getByText(/general city only/i)).toBeInTheDocument();
     expect(screen.getByText(/does not sell personal data/i)).toBeInTheDocument();
-    expect(screen.getByText(/Google provides sign-in, and Supabase stores/i)).toBeInTheDocument();
+    expect(screen.getByText(/Google provides sign-in/i)).toBeInTheDocument();
 
     render(<RouterProvider router={createTestRouter(['/terms'])} />);
 
-    expect(screen.getByRole('heading', { name: /terms of service mvp/i })).toBeInTheDocument();
-    expect(screen.getByText(/not legal advice/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /terms of service/i })).toBeInTheDocument();
+    expect(screen.queryByText(/supabase/i)).not.toBeInTheDocument();
     expect(screen.getByText(/You must be 18 or older/i)).toBeInTheDocument();
   });
 
@@ -202,64 +208,6 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: /request deletion/i })).toBeDisabled();
   });
 
-  it('renders preferences without exposing a Jared-specific interest option', () => {
-    render(<RouterProvider router={createTestRouter(['/preferences'])} />);
-
-    expect(screen.getByText('Interested in')).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Men' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /open to focused matches/i })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /^Jared$/i })).not.toBeInTheDocument();
-  });
-
-  it('renders the swipe route without requiring sign-in', async () => {
-    render(<RouterProvider router={createTestRouter(['/swipe'])} />);
-
-    expect(
-      await screen.findByRole('heading', { name: /choose deliberately/i })
-    ).toBeInTheDocument();
-    expect(screen.getByText(/likes do not open chat/i)).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: /waiting for Supabase keys/i })
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /jared/i })).not.toBeInTheDocument();
-  });
-
-  it('renders Jared profile details without internal labels or slugs', async () => {
-    render(
-      <RouterProvider router={createTestRouter([`/profile/${fallbackJaredProfiles[0].id}`])} />
-    );
-
-    expect(await screen.findByRole('heading', { name: /jared, 30-ish/i })).toBeInTheDocument();
-    expect(screen.getAllByText('Oakland').length).toBeGreaterThan(0);
-    expect(screen.getByText(/good conversation, warm lighting/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Dinner \/ conversation Jared/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/jared-dinner-conversation/i)).not.toBeInTheDocument();
-  });
-
-  it('uses opaque fallback ids for normal profile links', async () => {
-    render(<RouterProvider router={createTestRouter(['/swipe'])} />);
-
-    const detailLink = await screen.findByRole('link', { name: /read the profile/i });
-    expect(detailLink).toHaveAttribute('href', `/profile/${fallbackJaredProfiles[0].id}`);
-    expect(fallbackJaredProfiles[0].id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(detailLink.getAttribute('href')).not.toMatch(
-      /jared-dinner-conversation|fallback-jared/i
-    );
-  });
-
-  it('hardcodes the normal visible display name even if profile data changes', async () => {
-    const originalName = fallbackJaredProfiles[0].display_name;
-    fallbackJaredProfiles[0].display_name = 'Internal Alternate Name';
-
-    render(
-      <RouterProvider router={createTestRouter([`/profile/${fallbackJaredProfiles[0].id}`])} />
-    );
-
-    expect(await screen.findByRole('heading', { name: /jared, 30-ish/i })).toBeInTheDocument();
-    expect(screen.queryByText(/Internal Alternate Name/i)).not.toBeInTheDocument();
-    fallbackJaredProfiles[0].display_name = originalName;
-  });
-
   it('does not create a Supabase client when public env is missing', () => {
     const availability = getSupabaseAvailability({});
 
@@ -268,51 +216,6 @@ describe('App', () => {
     if (!availability.available) {
       expect(availability.reason).toMatch(/not configured/i);
     }
-  });
-
-  it('keeps Jared workspace routes behind the existing guard when Supabase is unavailable', async () => {
-    render(<RouterProvider router={createTestRouter(['/jared'])} />);
-
-    expect(
-      await screen.findByRole('heading', { name: /live datejared is waiting for supabase keys/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: /private control room/i })
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /open inbound likes/i })).not.toBeInTheDocument();
-  });
-
-  it('keeps normal settings behind auth when Supabase is unavailable', async () => {
-    render(<RouterProvider router={createTestRouter(['/settings'])} />);
-
-    expect(
-      await screen.findByRole('heading', { name: /live datejared is waiting for supabase keys/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: /account and safety controls/i })
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /request account deletion/i })
-    ).not.toBeInTheDocument();
-  });
-
-  it('keeps Jared settings deletion requests behind the existing guard when Supabase is unavailable', async () => {
-    render(<RouterProvider router={createTestRouter(['/jared/settings'])} />);
-
-    expect(
-      await screen.findByRole('heading', { name: /live datejared is waiting for supabase keys/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: /workspace safety controls/i })
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/deletion request/i)).not.toBeInTheDocument();
-  });
-
-  it('keeps Jared private notes unreachable from normal routes', () => {
-    render(<RouterProvider router={createTestRouter(['/'])} />);
-
-    expect(screen.queryByText(/private notes/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/inbound detail/i)).not.toBeInTheDocument();
   });
 
   it('shows Jared inbound user photo context and no-photo fallback without changing liked counts', () => {
@@ -373,7 +276,7 @@ describe('App', () => {
   });
 
   it('short-circuits swipe writes in demo mode', async () => {
-    const result = await recordSwipe('jared-profile-id', 'right', { demoMode: true });
+    const result = await recordSwipe('discovery-profile-id', 'right', { demoMode: true });
 
     expect(result.demoMode).toBe(true);
     expect(result.error).toBeNull();
@@ -383,53 +286,79 @@ describe('App', () => {
   it('renders CMS preview through the normal SwipeCard boundary', () => {
     render(
       <MemoryRouter>
-        <JaredProfilePreview
+        <DiscoveryProfilePreview
           profile={{
-            ...fallbackJaredProfiles[0],
+            ...fallbackDiscoveryProfiles[0],
             internal_label: 'Private CMS label must stay private',
             slug: 'private-cms-slug',
-            display_name: 'Secret display name'
+            display_name: 'Avery'
           }}
         />
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('heading', { name: /jared, 30-ish/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /avery, 30-ish/i })).toBeInTheDocument();
     expect(screen.getAllByText('Oakland')).not.toHaveLength(0);
     expect(screen.queryByText(/private cms label/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/private-cms-slug/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/secret display name/i)).not.toBeInTheDocument();
-  });
-
-  it('keeps CMS routes behind the existing Jared guard when Supabase is unavailable', () => {
-    render(<RouterProvider router={createTestRouter(['/jared/profiles'])} />);
-
-    expect(screen.getByText(/live datejared is waiting for supabase keys/i)).toBeInTheDocument();
-    expect(screen.queryByText(/manage the swipe-deck versions of jared/i)).not.toBeInTheDocument();
   });
 
   it('targets the Jared profile photo bucket path helper without uploading in demo mode', async () => {
-    const path = getJaredProfilePhotoStoragePath('profile-123', 'Jared Portrait.PNG', 12345);
+    const path = getDiscoveryProfilePhotoStoragePath('profile-123', 'Jared Portrait.PNG', 12345);
     const file = new File(['photo'], 'Jared Portrait.PNG', { type: 'image/png' });
-    const result = await uploadJaredProfilePhoto(path, file, { demoMode: true });
+    const result = await uploadDiscoveryProfilePhoto(path, file, { demoMode: true });
 
-    expect(JARED_PROFILE_PHOTOS_BUCKET).toBe('jared-profile-photos');
+    expect(DISCOVERY_PROFILE_PHOTOS_BUCKET).toBe('discovery-profile-photos');
     expect(path).toBe('profile-123/12345.png');
     expect(result.demoMode).toBe(true);
     expect(result.error).toBeNull();
   });
 
+  it('selects and orders device photos before creating a profile and retries a failed upload', async () => {
+    const upload = vi.spyOn(photoStorage, 'uploadDiscoveryProfilePhoto');
+    const uploaded = (name: string) => ({
+      data: { path: name, publicUrl: '/photos/' + name },
+      error: null,
+      demoMode: false
+    });
+    upload
+      .mockResolvedValueOnce(uploaded('b.jpg'))
+      .mockResolvedValueOnce({ data: null, error: new Error(), demoMode: false })
+      .mockResolvedValueOnce(uploaded('a.jpg'));
+    URL.createObjectURL = vi.fn((file: File) => 'blob:' + file.name);
+    URL.revokeObjectURL = vi.fn();
+    const submit = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(<DiscoveryProfileForm profile={null} onSubmit={submit} />);
+    expect(container.querySelector('input[type=url]')).toBeNull();
+    const files = ['a.jpg', 'b.jpg', 'c.jpg'].map(
+      (name) => new File(['photo'], name, { type: 'image/jpeg' })
+    );
+    fireEvent.change(screen.getByLabelText('Add photos'), { target: { files } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move photo 2 earlier' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove photo 3' }));
+    expect(upload).not.toHaveBeenCalled();
+    const form = container.querySelector('form')!;
+    fireEvent.submit(form);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t upload');
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.submit(form);
+    await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+    expect(upload.mock.calls.map((call) => call[1].name)).toEqual(['b.jpg', 'a.jpg', 'a.jpg']);
+    expect(submit.mock.calls[0][0].image_urls).toEqual(['/photos/b.jpg', '/photos/a.jpg']);
+    expect(upload.mock.calls[0][0]).toMatch(new RegExp('^' + submit.mock.calls[0][0].id + '/'));
+  });
+
   it('keeps profile form active and archived states mutually consistent before submit', async () => {
-    const submittedInputs: Array<JaredProfileInsert | JaredProfileUpdate> = [];
-    const onSubmit = vi.fn(async (input: JaredProfileInsert | JaredProfileUpdate) => {
+    const submittedInputs: Array<DiscoveryProfileInsert | DiscoveryProfileUpdate> = [];
+    const onSubmit = vi.fn(async (input: DiscoveryProfileInsert | DiscoveryProfileUpdate) => {
       submittedInputs.push(input);
     });
 
     render(
       <MemoryRouter>
-        <JaredProfileForm
+        <DiscoveryProfileForm
           onSubmit={onSubmit}
-          profile={{ ...fallbackJaredProfiles[0], active: true, archived: false }}
+          profile={{ ...fallbackDiscoveryProfiles[0], active: true, archived: false }}
         />
       </MemoryRouter>
     );
@@ -460,7 +389,7 @@ describe('App', () => {
   });
 
   it('reports unavailable safely for Jared profile creates without Supabase', async () => {
-    const result = await createJaredProfile({
+    const result = await createDiscoveryProfile({
       slug: 'safe-unavailable-profile',
       internal_label: 'Safe unavailable profile',
       display_name: 'Jared',
@@ -483,7 +412,7 @@ describe('App', () => {
 
   it('short-circuits Jared match-back and notes in demo/unavailable modes', async () => {
     const matchResult = await matchRelationshipBack('relationship-id', { demoMode: true });
-    const noteResult = await addJaredNote('relationship-id', 'Remember the coffee context.');
+    const noteResult = await addOperatorNote('relationship-id', 'Remember the coffee context.');
 
     expect(matchResult.demoMode).toBe(true);
     expect(matchResult.error).toBeNull();
@@ -558,11 +487,15 @@ describe('App', () => {
           latestMessage: null,
           unreadCount: 0
         }}
-        currentUserId="jared-user-id"
+        currentUserId="operator-user-id"
         disabledReason="Jared replies only when matched and open."
         messages={[
           createMessage(),
-          createMessage({ id: 'jared-message-id', sender_id: 'jared-user-id', body: 'Hi Ari' })
+          createMessage({
+            id: 'operator-message-id',
+            sender_id: 'operator-user-id',
+            body: 'Hi Ari'
+          })
         ]}
         onRefresh={() => undefined}
         onSend={async () => undefined}
@@ -570,14 +503,14 @@ describe('App', () => {
       />
     );
 
-    expect(screen.getByText('Ari')).toBeInTheDocument();
+    expect(screen.getByText('Ari', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByText('You')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Send a message...')).toBeEnabled();
   });
 
   it('evaluates Jared-visible profile completion without exposing it to normal screens', () => {
     expect(
-      isProfileCompleteForJared({
+      isProfileCompleteForOperator({
         id: 'profile-id',
         user_id: 'user-id',
         email: null,
@@ -595,178 +528,154 @@ describe('App', () => {
         updated_at: '2026-06-12T00:00:00.000Z'
       })
     ).toBe(true);
-    expect(isProfileCompleteForJared(null)).toBe(false);
+    expect(isProfileCompleteForOperator(null)).toBe(false);
   });
 
-  it('stores all anonymous swipes locally while queueing only right and super likes', () => {
-    recordAnonymousSwipe('profile-left', 'left');
-    recordAnonymousSwipe('profile-right', 'right');
-    recordAnonymousSwipe('profile-super', 'super');
+  function signedIn(role: 'operator' | 'user', complete = true) {
+    const client = {
+      auth: {
+        getUser: async () => ({ data: { user: { id: 'user-id' } } }),
+        onAuthStateChange: (callback: (event: string, session: object) => void) => {
+          callback('INITIAL_SESSION', { user: { id: 'user-id' } });
+          return { data: { subscription: { unsubscribe: vi.fn() } } };
+        }
+      }
+    };
+    vi.spyOn(backend, 'getSupabase').mockReturnValue({
+      available: true,
+      url: '',
+      client: client as unknown as import('@supabase/supabase-js').SupabaseClient
+    });
+    vi.spyOn(profiles, 'fetchOwnProfile').mockResolvedValue({
+      ...createInboundContext().userProfile!,
+      role,
+      onboarding_completed_at: complete ? '2026-01-01' : null
+    });
+  }
 
-    expect(getLocalSwipes()).toEqual([
-      expect.objectContaining({ jaredProfileId: 'profile-left', direction: 'left' }),
-      expect.objectContaining({ jaredProfileId: 'profile-right', direction: 'right' }),
-      expect.objectContaining({ jaredProfileId: 'profile-super', direction: 'super' })
-    ]);
-    expect(getQueuedSwipes()).toEqual([
-      expect.objectContaining({ jaredProfileId: 'profile-right', direction: 'right' }),
-      expect.objectContaining({ jaredProfileId: 'profile-super', direction: 'super' })
-    ]);
-    expect(JSON.parse(window.localStorage.getItem(LOCAL_SWIPES_KEY) ?? '[]')).toHaveLength(3);
-    expect(JSON.parse(window.localStorage.getItem(QUEUED_SWIPES_KEY) ?? '[]')).toHaveLength(2);
-    expect(JSON.parse(window.localStorage.getItem(VIEWED_COUNT_KEY) ?? '0')).toBe(3);
+  it('requires profile setup before discovery for a new member', async () => {
+    signedIn('user', false);
+    render(<RouterProvider router={createTestRouter(['/swipe'])} />);
+    expect(await screen.findByRole('heading', { name: 'Create your profile' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 
-  it('keeps Jared demo state isolated from normal anonymous swipe queues', () => {
-    const state = resetJaredDemoState(7);
-    const deck = buildJaredDemoDeck(
-      [
-        ...fallbackJaredProfiles,
-        {
-          ...fallbackJaredProfiles[0],
-          id: 'private-ineligible',
-          sort_order: 1,
-          demo_eligible: false
-        },
-        { ...fallbackJaredProfiles[1], id: 'archived-ineligible', sort_order: 2, archived: true }
-      ],
-      7
+  it('edits a registered profile from Settings and discards a cancelled draft', async () => {
+    signedIn('user');
+    let profile = {
+      ...createInboundContext().userProfile!,
+      onboarding_completed_at: '2026-01-01',
+      photo_urls: ['/a.jpg', '/b.jpg']
+    };
+    vi.mocked(profiles.fetchOwnProfile).mockImplementation(async () => profile);
+    const save = vi.spyOn(profiles, 'updateOwnProfile').mockImplementation(async (changes) => {
+      profile = {
+        ...profile,
+        city: changes.city ?? profile.city,
+        photo_urls: changes.photo_urls ?? profile.photo_urls
+      };
+      return { data: profile, error: null, demoMode: false };
+    });
+    render(<RouterProvider router={createTestRouter(['/settings'])} />);
+    const open = async () => {
+      const link = await screen.findByRole('link', { name: 'Edit profile' });
+      await act(async () => {
+        fireEvent.click(link);
+      });
+    };
+    await open();
+    expect(await screen.findByLabelText('Display name')).toHaveValue('Ari');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Berkeley' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(save).not.toHaveBeenCalled();
+    await open();
+    expect(await screen.findByLabelText('City')).toHaveValue('Oakland');
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Alameda' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Make photo 2 the cover' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove photo 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Profile updated.')).toBeInTheDocument();
+    expect(save.mock.calls[0][0]).not.toHaveProperty('onboarding_completed_at');
+    await open();
+    expect(await screen.findByLabelText('City')).toHaveValue('Alameda');
+    expect(await screen.findByRole('img', { name: 'Saved photo 1' })).toHaveAttribute(
+      'src',
+      '/b.jpg'
     );
-
-    expect(state.deckSize).toBe(7);
-    expect(deck).toHaveLength(7);
-    expect(
-      deck.every((profile) => profile.demo_eligible && profile.active && !profile.archived)
-    ).toBe(true);
-    expect(window.localStorage.getItem(JARED_DEMO_STATE_KEY)).toContain('"deckSize":7');
-    expect(window.localStorage.getItem(LOCAL_SWIPES_KEY)).toBeNull();
-    expect(window.localStorage.getItem(QUEUED_SWIPES_KEY)).toBeNull();
-    expect(window.localStorage.getItem(VIEWED_COUNT_KEY)).toBeNull();
+    expect(screen.getAllByRole('img')).toHaveLength(1);
   });
 
-  it('enables demo mode for reset but disables global no-write mode when ended', () => {
-    resetJaredDemoState(10);
-
-    expect(isDemoModeEnabled()).toBe(true);
-    expect(window.localStorage.getItem(DEMO_MODE_STORAGE_KEY)).toBe('true');
-    expect(window.localStorage.getItem(JARED_DEMO_STATE_KEY)).not.toBeNull();
-
-    const endedState = endJaredDemoMode();
-
-    expect(endedState.deckSize).toBe(5);
-    expect(isDemoModeEnabled()).toBe(false);
-    expect(window.localStorage.getItem(DEMO_MODE_STORAGE_KEY)).toBe('false');
-    expect(window.localStorage.getItem(JARED_DEMO_STATE_KEY)).toBeNull();
+  it('keeps the demo private and submits a real swipe for a member', async () => {
+    signedIn('user');
+    vi.spyOn(discovery, 'listActiveDiscoveryProfiles').mockResolvedValue(fallbackDiscoveryProfiles);
+    const write = vi
+      .spyOn(swipes, 'recordSwipe')
+      .mockResolvedValue({ data: null, demoMode: false, error: null });
+    render(<RouterProvider router={createTestRouter(['/operator/demo'])} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Like' }));
+    expect(await screen.findByText('Like sent')).toBeInTheDocument();
+    expect(write).toHaveBeenCalledWith(fallbackDiscoveryProfiles[0].id, 'right');
+    expect(screen.queryByRole('button', { name: 'End demo' })).not.toBeInTheDocument();
   });
 
-  it('does not silently force normal mutations into demo mode after End Demo', async () => {
-    resetJaredDemoState(5);
-    endJaredDemoMode();
-
-    const result = await recordSwipe('jared-profile-id', 'right');
-
-    expect(result.demoMode).toBe(false);
-    expect(result.error?.message).toMatch(/supabase is not configured/i);
-  });
-
-  it('renders deck size choices and resets local demo state instantly', () => {
-    const onDeckSizeChange = vi.fn((deckSize) => resetJaredDemoState(deckSize));
-
-    render(
-      <DemoLauncher
-        availableProfiles={10}
-        deckSize={5}
-        onDeckSizeChange={onDeckSizeChange}
-        onStart={() => undefined}
-      />
+  it('shows the same deck in operator demo mode without account navigation or swipe writes', async () => {
+    signedIn('operator');
+    vi.spyOn(discovery, 'listAllDiscoveryProfilesForOperator').mockResolvedValue(
+      fallbackDiscoveryProfiles
     );
-
-    fireEvent.click(screen.getByRole('button', { name: /7 cards/i }));
-
-    expect(onDeckSizeChange).toHaveBeenCalledWith(7);
-    expect(getJaredDemoState().deckSize).toBe(7);
-    expect(screen.getByRole('button', { name: /5 cards/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /10 cards/i })).toBeInTheDocument();
-  });
-
-  it('keeps the Jared demo route behind the existing Jared guard when Supabase is unavailable', () => {
-    render(<RouterProvider router={createTestRouter(['/jared/demo'])} />);
-
-    expect(screen.getByText(/live datejared is waiting for supabase keys/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /launch demo/i })).not.toBeInTheDocument();
-  });
-
-  it('shows demo completion copy and share capability status', () => {
-    const onEndDemo = vi.fn();
-    const onShare = vi.fn();
-
-    render(
-      <MemoryRouter>
-        <DemoCompletionScreen
-          canShare={false}
-          onEndDemo={onEndDemo}
-          onShare={onShare}
-          shareStatus="Share Link is unavailable in this browser."
-        />
-      </MemoryRouter>
-    );
-
-    expect(screen.getByText('Demo complete')).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: /candidate pool evaluation complete/i })
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /end demo/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /open public app/i })).toHaveAttribute('href', '/');
-    expect(screen.getByRole('button', { name: /share link/i })).toBeDisabled();
-    expect(screen.getByRole('status')).toHaveTextContent(/unavailable/i);
-  });
-
-  it('runs the End Demo completion action and clears global demo mode', () => {
-    resetJaredDemoState(7);
-
-    render(
-      <MemoryRouter>
-        <DemoCompletionScreen
-          canShare={false}
-          onEndDemo={endJaredDemoMode}
-          onShare={() => undefined}
-          shareStatus="Share Link is unavailable in this browser."
-        />
-      </MemoryRouter>
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /end demo/i }));
-
-    expect(isDemoModeEnabled()).toBe(false);
-    expect(window.localStorage.getItem(JARED_DEMO_STATE_KEY)).toBeNull();
-  });
-
-  it('reveals candidate similarity after exactly two demo card views without normal queue writes', async () => {
-    const state = resetJaredDemoState(5);
-
-    render(
-      <MemoryRouter>
-        <DemoSwipeFlow
-          canShare={false}
-          onComplete={() => undefined}
-          onEndDemo={() => undefined}
-          onShare={() => undefined}
-          profiles={fallbackJaredProfiles.slice(0, 3)}
-          shareStatus="Share unavailable."
-          state={state}
-        />
-      </MemoryRouter>
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /like/i }));
+    const write = vi.spyOn(swipes, 'recordSwipe');
+    render(<RouterProvider router={createTestRouter(['/operator/demo'])} />);
+    expect(await screen.findByRole('heading', { name: 'Ideal first date' })).toBeInTheDocument();
+    expect(screen.queryByText('Read the profile')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Like' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pass' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'End demo' })).toBeInTheDocument();
+    expect(write).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: /pass/i }));
+  it('shows all photos inline and starts the next profile at the top', () => {
+    const write = vi.spyOn(swipes, 'recordSwipe');
+    const cards = fallbackDiscoveryProfiles.slice(0, 2).map((profile, index) => ({
+      ...profile,
+      image_urls: [`/${index}-cover.jpg`, `/${index}-portrait.jpg`]
+    }));
+    render(
+      <MemoryRouter>
+        <SwipeDeck profiles={cards} demo />
+      </MemoryRouter>
+    );
+    const region = screen.getByRole('region', { name: "Jared's profile" });
+    expect(screen.getAllByRole('img').map((img) => img.getAttribute('src'))).toEqual([
+      '/0-cover.jpg',
+      '/0-portrait.jpg'
+    ]);
+    fireEvent.scroll(region, { target: { scrollTop: 240 } });
+    expect(screen.getByText(cards[0].bio)).toBeInTheDocument();
+    expect(write).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Pass' }));
+    expect(screen.getAllByRole('img')[0]).toHaveAttribute('src', '/1-cover.jpg');
+    expect(screen.getByRole('region', { name: "Jared's profile" }).scrollTop).toBe(0);
+    expect(write).not.toHaveBeenCalled();
+  });
 
-    expect(await screen.findByRole('dialog')).toHaveTextContent(/candidate similarity elevated/i);
-    expect(getJaredDemoState().similarityRevealed).toBe(true);
-    expect(window.localStorage.getItem(LOCAL_SWIPES_KEY)).toBeNull();
-    expect(window.localStorage.getItem(QUEUED_SWIPES_KEY)).toBeNull();
-    expect(window.localStorage.getItem(VIEWED_COUNT_KEY)).toBeNull();
+  it('retains the card if a real swipe fails', async () => {
+    vi.spyOn(swipes, 'recordSwipe').mockResolvedValue({
+      data: null,
+      error: new Error('provider detail'),
+      demoMode: false
+    });
+    render(
+      <MemoryRouter>
+        <SwipeDeck profiles={[fallbackDiscoveryProfiles[0]]} />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Like' }));
+    expect(await screen.findByText(/couldn’t save your choice/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Like' })).toBeEnabled();
+    expect(screen.queryByText(/provider detail/)).not.toBeInTheDocument();
   });
 });

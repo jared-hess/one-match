@@ -1,8 +1,8 @@
 import type {
   Conversation,
   DeletionRequest,
-  JaredNote,
-  JaredProfile,
+  OperatorNote,
+  DiscoveryProfile,
   Json,
   Message,
   Profile,
@@ -28,40 +28,49 @@ export type ProfileUpdate = Partial<
   role?: 'user';
 };
 
-export type JaredProfileInsert = Partial<Omit<JaredProfile, 'id' | 'created_at' | 'updated_at'>> & {
+export type DiscoveryProfileInsert = Partial<
+  Omit<DiscoveryProfile, 'id' | 'created_at' | 'updated_at'>
+> & {
+  id?: string;
   slug: string;
   internal_label: string;
   bio: string;
 };
 
-export type JaredProfileUpdate = Partial<Omit<JaredProfile, 'id' | 'created_at' | 'updated_at'>>;
+export type DiscoveryProfileUpdate = Partial<
+  Omit<DiscoveryProfile, 'id' | 'created_at' | 'updated_at'>
+>;
 
 export type MessageInsert = Pick<Message, 'conversation_id' | 'sender_id' | 'body'>;
 
-export type JaredNoteInsert = Pick<JaredNote, 'relationship_id' | 'author_user_id' | 'note'>;
+export type OperatorNoteInsert = Pick<OperatorNote, 'relationship_id' | 'author_user_id' | 'note'>;
 
 export interface Database {
   public: {
     Tables: {
       profiles: RowTable<Profile, ProfileInsert, ProfileUpdate>;
-      jared_profiles: RowTable<JaredProfile, JaredProfileInsert, JaredProfileUpdate>;
+      discovery_profiles: RowTable<
+        DiscoveryProfile,
+        DiscoveryProfileInsert,
+        DiscoveryProfileUpdate
+      >;
       swipes: RowTable<Swipe>;
       relationships: RowTable<Relationship>;
       conversations: RowTable<Conversation>;
       messages: RowTable<Message, MessageInsert>;
-      jared_notes: RowTable<JaredNote, JaredNoteInsert>;
+      operator_notes: RowTable<OperatorNote, OperatorNoteInsert>;
       deletion_requests: RowTable<DeletionRequest>;
     };
     Views: Record<string, never>;
     Functions: {
       record_swipe: {
         Args: {
-          p_jared_profile_id: string;
+          p_discovery_profile_id: string;
           p_direction: Swipe['direction'];
         };
         Returns: Swipe;
       };
-      jared_decide_relationship: {
+      operator_decide_relationship: {
         Args: {
           p_relationship_id: string;
           p_status: Relationship['status'];

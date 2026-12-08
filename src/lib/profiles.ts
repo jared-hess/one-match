@@ -59,7 +59,7 @@ export async function upsertOwnProfile(
 
 export async function updateOwnProfile(
   input: ProfileUpdate,
-  options?: DemoAwareOptions
+  options?: DemoAwareOptions & { original?: Pick<Profile, 'user_id' | 'updated_at'> }
 ): Promise<MutationResult<Profile>> {
   if (isDemoModeEnabled(options)) {
     return { data: null, error: null, demoMode: true };
@@ -71,20 +71,20 @@ export async function updateOwnProfile(
     return createUnavailableMutationResult(supabase.reason);
   }
 
-  const safeInput: ProfileUpdate = { ...input, role: 'user' };
   const user = await supabase.client.auth.getUser();
   const userId = user.data.user?.id;
 
-  if (!userId) {
+  if (!userId || (options?.original && options.original.user_id !== userId)) {
     return createUnavailableMutationResult('Sign in before updating your profile.');
   }
 
-  const { data, error } = await supabase.client
+  let query = supabase.client
     .from('profiles')
-    .update(safeInput)
+    .update(input)
     .eq('user_id', userId)
-    .select('*')
-    .single();
+    .eq('role', 'user');
+  if (options?.original) query = query.eq('updated_at', options.original.updated_at);
+  const { data, error } = await query.select('*').single();
 
   return { data, error, demoMode: false };
 }

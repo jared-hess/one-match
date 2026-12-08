@@ -196,7 +196,7 @@ export async function fetchConversations(): Promise<Conversation[]> {
   return data ?? [];
 }
 
-export async function fetchJaredMessagingConversations(): Promise<MessagingConversation[]> {
+export async function fetchOperatorMessagingConversations(): Promise<MessagingConversation[]> {
   const supabase = getSupabase();
 
   if (!supabase.available) {
@@ -212,7 +212,7 @@ export async function fetchJaredMessagingConversations(): Promise<MessagingConve
   const { data: conversations, error } = await supabase.client
     .from('conversations')
     .select('*')
-    .eq('jared_user_id', currentUserId)
+    .eq('operator_user_id', currentUserId)
     .eq('status', 'open')
     .order('updated_at', { ascending: false });
 
@@ -248,7 +248,7 @@ export async function fetchJaredMessagingConversations(): Promise<MessagingConve
     .filter((item): item is MessagingConversation => Boolean(item));
 }
 
-export async function fetchJaredMessagingConversation(
+export async function fetchOperatorMessagingConversation(
   conversationId: string
 ): Promise<MessagingConversation | null> {
   const supabase = getSupabase();
@@ -266,7 +266,7 @@ export async function fetchJaredMessagingConversation(
     .from('conversations')
     .select('*')
     .eq('id', conversationId)
-    .eq('jared_user_id', currentUserId)
+    .eq('operator_user_id', currentUserId)
     .maybeSingle();
 
   if (error) {
@@ -300,7 +300,7 @@ export async function fetchNormalMessagingState(): Promise<NormalMessagingState>
       state: 'blocked',
       currentUserId: null,
       title: 'Start the conversation',
-      description: supabase.reason
+      description: 'Messages are temporarily unavailable.'
     };
   }
   const currentUserId = await getCurrentUserId();
@@ -421,7 +421,7 @@ export async function canSendMessage(conversationId: string, senderId: string): 
     return false;
   }
 
-  if (senderId !== conversation.user_id && senderId !== conversation.jared_user_id) {
+  if (senderId !== conversation.user_id && senderId !== conversation.operator_user_id) {
     return false;
   }
 

@@ -1,26 +1,25 @@
 import { Link } from 'react-router-dom';
-import type { JaredProfile } from '../../types';
+import type { DiscoveryProfile } from '../../types';
 
-type JaredProfileListProps = {
-  profiles: JaredProfile[];
-  onArchive: (profile: JaredProfile) => void;
-  onToggleActive: (profile: JaredProfile) => void;
-  onToggleDemo: (profile: JaredProfile) => void;
-  onMove: (profile: JaredProfile, direction: 'up' | 'down') => void;
+type DiscoveryProfileListProps = {
+  profiles: DiscoveryProfile[];
+  onArchive: (profile: DiscoveryProfile) => void;
+  onToggleActive: (profile: DiscoveryProfile) => void;
+  onToggleDemo: (profile: DiscoveryProfile) => void;
+  onMove: (profile: DiscoveryProfile, direction: 'up' | 'down') => void;
 };
 
-export function JaredProfileList({
+export function DiscoveryProfileList({
   profiles,
   onArchive,
   onMove,
   onToggleActive,
   onToggleDemo
-}: JaredProfileListProps) {
+}: DiscoveryProfileListProps) {
   if (!profiles.length) {
     return (
       <div className="rounded-app border border-white/80 bg-white/84 p-6 text-sm leading-6 text-ink-600 shadow-card backdrop-blur-xl">
-        No live CMS rows are available yet. Create the first profile or configure Supabase to load
-        existing rows.
+        No profiles yet. Create a profile to get started.
       </div>
     );
   }
@@ -48,7 +47,7 @@ export function JaredProfileList({
             <div className="flex flex-wrap gap-2">
               <Link
                 className="rounded-full bg-blush-500 px-4 py-2 text-sm font-extrabold text-cream-50 shadow-glow"
-                to={`/jared/profiles/${profile.id}`}
+                to={`/operator/profiles/${profile.id}`}
               >
                 Edit
               </Link>

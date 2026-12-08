@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { handleAuthCallback } from '../lib/auth';
-import { PageShell } from '../components/PageShell';
 
 export function AuthCallbackPage() {
   const navigate = useNavigate();
@@ -13,10 +12,8 @@ export function AuthCallbackPage() {
   }, [navigate]);
 
   return (
-    <PageShell
-      eyebrow="Auth callback"
-      title="Finishing secure sign-in."
-      description="DateJared is resolving the Google auth callback and routing you to the right next step."
-    />
+    <main className="p-6" role="status">
+      Signing in…
+    </main>
   );
 }

@@ -5,7 +5,7 @@ This folder contains the one-match Supabase backend contract for the first relea
 ## Apply migration and seed
 
 1. Create or select a Supabase project.
-2. Apply `supabase/migrations/001_initial_schema.sql` with the Supabase CLI, dashboard SQL editor, or your deployment pipeline.
+2. Apply all SQL files under `supabase/migrations/` in order.
 3. Apply `supabase/seed.sql` after the migration.
 4. Confirm every public table has RLS enabled before connecting the frontend.
 
@@ -68,7 +68,9 @@ Prefer the RPCs in migration SQL for multi-step writes and server-side consisten
 
 ## Storage bucket setup
 
-Create buckets in Supabase Storage:
+The migrations create `discovery-profile-photos` and enable Realtime for
+`public.messages`. The discovery bucket is public and uploads require the
+operator role. If you add additional buckets, use these access patterns:
 
 1. Public operator profile media bucket.
    - Public read access.

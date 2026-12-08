@@ -6,17 +6,17 @@ import {
 import { getSupabase } from './supabase';
 import type { DemoAwareOptions, MutationResult } from '../types';
 
-export const JARED_PROFILE_PHOTOS_BUCKET = 'jared-profile-photos';
+export const DISCOVERY_PROFILE_PHOTOS_BUCKET = 'discovery-profile-photos';
 
 export type PhotoUploadResult = {
   path: string;
   publicUrl: string;
 };
 
-export function getJaredProfilePhotoStoragePath(
+export function getDiscoveryProfilePhotoStoragePath(
   profileId: string,
   fileName: string,
-  timestamp = Date.now()
+  fileId: string | number = crypto.randomUUID()
 ): string {
   const safeProfileId = profileId.trim() || 'new-profile';
   const extension =
@@ -26,10 +26,10 @@ export function getJaredProfilePhotoStoragePath(
       ?.toLowerCase()
       .replace(/[^a-z0-9]/g, '') || 'jpg';
 
-  return `${safeProfileId}/${timestamp}.${extension}`;
+  return `${safeProfileId}/${fileId}.${extension}`;
 }
 
-export async function uploadJaredProfilePhoto(
+export async function uploadDiscoveryProfilePhoto(
   path: string,
   file: File,
   options?: DemoAwareOptions
@@ -45,7 +45,7 @@ export async function uploadJaredProfilePhoto(
   }
 
   const { data, error } = await supabase.client.storage
-    .from(JARED_PROFILE_PHOTOS_BUCKET)
+    .from(DISCOVERY_PROFILE_PHOTOS_BUCKET)
     .upload(path, file, {
       cacheControl: '3600',
       upsert: false
@@ -56,7 +56,7 @@ export async function uploadJaredProfilePhoto(
   }
 
   const publicUrl = supabase.client.storage
-    .from(JARED_PROFILE_PHOTOS_BUCKET)
+    .from(DISCOVERY_PROFILE_PHOTOS_BUCKET)
     .getPublicUrl(data.path).data.publicUrl;
 
   return {

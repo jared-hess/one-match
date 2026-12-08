@@ -1,6 +1,6 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
-export type UserRole = 'user' | 'jared';
+export type UserRole = 'user' | 'operator';
 export type SwipeDirection = 'left' | 'right' | 'super';
 export type RelationshipStatus = 'pending' | 'matched' | 'passed' | 'unmatched' | 'archived';
 export type ConversationStatus = 'open' | 'archived';
@@ -24,7 +24,7 @@ export interface Profile {
   updated_at: string;
 }
 
-export interface JaredProfile {
+export interface DiscoveryProfile {
   id: string;
   slug: string;
   internal_label: string;
@@ -46,7 +46,7 @@ export interface JaredProfile {
 export interface Swipe {
   id: string;
   user_id: string;
-  jared_profile_id: string;
+  discovery_profile_id: string;
   direction: SwipeDirection;
   created_at: string;
   updated_at: string;
@@ -55,7 +55,7 @@ export interface Swipe {
 export interface Relationship {
   id: string;
   user_id: string;
-  jared_user_id: string;
+  operator_user_id: string;
   status: RelationshipStatus;
   first_liked_profile_id: string | null;
   latest_liked_profile_id: string | null;
@@ -68,7 +68,7 @@ export interface Conversation {
   id: string;
   relationship_id: string;
   user_id: string;
-  jared_user_id: string;
+  operator_user_id: string;
   status: ConversationStatus;
   created_at: string;
   updated_at: string;
@@ -83,7 +83,7 @@ export interface Message {
   created_at: string;
 }
 
-export interface JaredNote {
+export interface OperatorNote {
   id: string;
   relationship_id: string;
   author_user_id: string;
@@ -111,11 +111,11 @@ export type DemoAwareOptions = {
 export type InboundRelationshipContext = {
   relationship: Relationship;
   userProfile: Profile | null;
-  likedProfiles: JaredProfile[];
-  passedProfiles: JaredProfile[];
-  firstLikedProfile: JaredProfile | null;
-  latestLikedProfile: JaredProfile | null;
-  notes: JaredNote[];
+  likedProfiles: DiscoveryProfile[];
+  passedProfiles: DiscoveryProfile[];
+  firstLikedProfile: DiscoveryProfile | null;
+  latestLikedProfile: DiscoveryProfile | null;
+  notes: OperatorNote[];
   conversation: Conversation | null;
   latestMessage: Message | null;
 };

@@ -1,41 +1,32 @@
+import { ACTIVE_DEMO_ACCOUNT } from '../lib/demoMode';
+import { signOut } from '../lib/auth';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { DemoLauncher } from '../components/demo/DemoLauncher';
-import { DemoSwipeFlow } from '../components/demo/DemoSwipeFlow';
-import { InboundLikeCard } from '../components/jared/InboundLikeCard';
-import { InboundLikeDetail } from '../components/jared/InboundLikeDetail';
-import { JaredHome } from '../components/jared/JaredHome';
-import { JaredProfileForm } from '../components/jared/JaredProfileForm';
-import { JaredProfileList } from '../components/jared/JaredProfileList';
-import { RelationshipStatusBadge } from '../components/jared/RelationshipStatusBadge';
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { InboundLikeCard } from '../components/operator/InboundLikeCard';
+import { InboundLikeDetail } from '../components/operator/InboundLikeDetail';
+import { OperatorHome } from '../components/operator/OperatorHome';
+import { DiscoveryProfileForm } from '../components/operator/DiscoveryProfileForm';
+import { DiscoveryProfileList } from '../components/operator/DiscoveryProfileList';
+import { RelationshipStatusBadge } from '../components/operator/RelationshipStatusBadge';
 import { ChatThread } from '../components/messages/ChatThread';
 import { ConversationList } from '../components/messages/ConversationList';
 import { PageShell } from '../components/PageShell';
+import { SwipeDeck } from '../components/normal/SwipeDeck';
 import {
-  buildJaredDemoDeck,
-  DEMO_DECK_SIZES,
-  endJaredDemoMode,
-  getDemoEligibleJaredProfiles,
-  getJaredDemoState,
-  resetJaredDemoState,
-  type DemoDeckSize,
-  type JaredDemoState
-} from '../lib/demoMode';
-import {
-  fetchDeletionRequestsForJared,
-  updateDeletionRequestForJared
+  fetchDeletionRequestsForOperator,
+  updateDeletionRequestForOperator
 } from '../lib/deletionRequests';
 import {
-  archiveJaredProfile,
-  createJaredProfile,
-  getJaredProfileForJared,
-  listAllJaredProfilesForJared,
-  updateJaredProfile,
-  updateJaredProfileSortOrder
-} from '../lib/jaredProfiles';
+  archiveDiscoveryProfile,
+  createDiscoveryProfile,
+  getDiscoveryProfileForOperator,
+  listAllDiscoveryProfilesForOperator,
+  updateDiscoveryProfile,
+  updateDiscoveryProfileSortOrder
+} from '../lib/discoveryProfiles';
 import {
-  fetchJaredMessagingConversation,
-  fetchJaredMessagingConversations,
+  fetchOperatorMessagingConversation,
+  fetchOperatorMessagingConversations,
   fetchMessages,
   markReceivedMessagesRead,
   sendCurrentUserMessage,
@@ -43,26 +34,24 @@ import {
   type MessagingConversation
 } from '../lib/messages';
 import {
-  addJaredNote,
+  addOperatorNote,
   decideRelationship,
-  fetchJaredInboundContext,
-  fetchJaredInboundContexts,
+  fetchOperatorInboundContext,
+  fetchOperatorInboundContexts,
   matchRelationshipBack
 } from '../lib/relationships';
 import type {
   DeletionRequest,
   DeletionRequestStatus,
   InboundRelationshipContext,
-  JaredProfile,
-  JaredProfileInsert,
-  JaredProfileUpdate,
+  DiscoveryProfile,
+  DiscoveryProfileInsert,
+  DiscoveryProfileUpdate,
   Message,
   RelationshipStatus
 } from '../types';
 
-type DemoStage = 'launch' | 'swiping' | 'complete';
-
-function useJaredContexts(status?: RelationshipStatus) {
+function useOperatorContexts(status?: RelationshipStatus) {
   const [contexts, setContexts] = useState<InboundRelationshipContext[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -75,11 +64,9 @@ function useJaredContexts(status?: RelationshipStatus) {
       setError(null);
 
       try {
-        setContexts(await fetchJaredInboundContexts(status));
-      } catch (caught) {
-        setError(
-          caught instanceof Error ? caught.message : 'Unable to load Jared relationship context.'
-        );
+        setContexts(await fetchOperatorInboundContexts(status));
+      } catch {
+        setError('Unable to load Jared relationship context.');
       } finally {
         setLoading(false);
       }
@@ -90,17 +77,15 @@ function useJaredContexts(status?: RelationshipStatus) {
   useEffect(() => {
     let mounted = true;
 
-    fetchJaredInboundContexts(status)
+    fetchOperatorInboundContexts(status)
       .then((nextContexts) => {
         if (mounted) {
           setContexts(nextContexts);
         }
       })
-      .catch((caught) => {
+      .catch(() => {
         if (mounted) {
-          setError(
-            caught instanceof Error ? caught.message : 'Unable to load Jared relationship context.'
-          );
+          setError('Unable to load Jared relationship context.');
         }
       })
       .finally(() => {
@@ -117,7 +102,7 @@ function useJaredContexts(status?: RelationshipStatus) {
   return { contexts, loading, error, reload: load };
 }
 
-function EmptyJaredState({ title, description }: { title: string; description: string }) {
+function EmptyOperatorState({ title, description }: { title: string; description: string }) {
   return (
     <div className="rounded-3xl border border-blush-100 bg-cream-50/80 p-5 text-sm leading-6 text-ink-600">
       <p className="font-bold text-ink-900">{title}</p>
@@ -126,15 +111,15 @@ function EmptyJaredState({ title, description }: { title: string; description: s
   );
 }
 
-export function JaredHomePage() {
-  const pending = useJaredContexts('pending');
-  const matched = useJaredContexts('matched');
-  const [activeProfiles, setActiveProfiles] = useState<JaredProfile[]>([]);
+export function OperatorHomePage() {
+  const pending = useOperatorContexts('pending');
+  const matched = useOperatorContexts('matched');
+  const [activeProfiles, setActiveProfiles] = useState<DiscoveryProfile[]>([]);
 
   useEffect(() => {
     let mounted = true;
 
-    listAllJaredProfilesForJared()
+    listAllDiscoveryProfilesForOperator()
       .then((profiles) => {
         if (mounted) {
           setActiveProfiles(profiles.filter((profile) => profile.active && !profile.archived));
@@ -152,7 +137,7 @@ export function JaredHomePage() {
   }, []);
 
   return (
-    <JaredHome
+    <OperatorHome
       activeProfiles={activeProfiles}
       matchedContexts={matched.contexts}
       pendingContexts={pending.contexts}
@@ -160,28 +145,21 @@ export function JaredHomePage() {
   );
 }
 
-export function JaredInboundPage() {
-  const { contexts, loading, error } = useJaredContexts('pending');
+export function OperatorInboundPage() {
+  const { contexts, loading, error } = useOperatorContexts('pending');
 
   return (
-    <PageShell
-      eyebrow="Inbound"
-      title="Review the people who liked Jared."
-      description="Pending relationships show Jared-only labels, profile context, timestamps, and private-note counts."
-    >
+    <PageShell title="Likes">
       <div className="space-y-4">
         {loading ? (
-          <EmptyJaredState
+          <EmptyOperatorState
             title="Loading inbound likes"
             description="Checking the protected relationship queue."
           />
         ) : null}
-        {error ? <EmptyJaredState title="Inbound unavailable" description={error} /> : null}
+        {error ? <EmptyOperatorState title="Inbound unavailable" description={error} /> : null}
         {!loading && !error && !contexts.length ? (
-          <EmptyJaredState
-            title="No pending likes"
-            description="Supabase may be unavailable or every inbound relationship has already been decided."
-          />
+          <EmptyOperatorState title="No pending likes" description="New likes will appear here." />
         ) : null}
         {contexts.map((context) => (
           <InboundLikeCard context={context} key={context.relationship.id} />
@@ -191,7 +169,7 @@ export function JaredInboundPage() {
   );
 }
 
-export function JaredInboundDetailPage() {
+export function OperatorInboundDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [context, setContext] = useState<InboundRelationshipContext | null>(null);
@@ -213,9 +191,9 @@ export function JaredInboundDetailPage() {
       setError(null);
 
       try {
-        setContext(await fetchJaredInboundContext(id));
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Unable to load this inbound like.');
+        setContext(await fetchOperatorInboundContext(id));
+      } catch {
+        setError('Unable to load this inbound like.');
       } finally {
         setLoading(false);
       }
@@ -238,15 +216,15 @@ export function JaredInboundDetailPage() {
       };
     }
 
-    fetchJaredInboundContext(id)
+    fetchOperatorInboundContext(id)
       .then((nextContext) => {
         if (mounted) {
           setContext(nextContext);
         }
       })
-      .catch((caught) => {
+      .catch(() => {
         if (mounted) {
-          setError(caught instanceof Error ? caught.message : 'Unable to load this inbound like.');
+          setError('Unable to load this inbound like.');
         }
       })
       .finally(() => {
@@ -272,7 +250,7 @@ export function JaredInboundDetailPage() {
         : await decideRelationship(id, decision);
 
     if (result.error) {
-      setStatus(result.error.message);
+      setStatus('Couldn’t save your changes. Please try again.');
       return;
     }
 
@@ -284,7 +262,7 @@ export function JaredInboundDetailPage() {
     await load();
 
     if (decision !== 'matched') {
-      navigate('/jared/inbound');
+      navigate('/operator/inbound');
     }
   }
 
@@ -293,10 +271,10 @@ export function JaredInboundDetailPage() {
       return 'Missing relationship id.';
     }
 
-    const result = await addJaredNote(id, note);
+    const result = await addOperatorNote(id, note);
 
     if (result.error) {
-      return result.error.message;
+      return 'Couldn’t save your changes. Please try again.';
     }
 
     await load();
@@ -306,7 +284,6 @@ export function JaredInboundDetailPage() {
   if (loading) {
     return (
       <PageShell
-        eyebrow="Inbound detail"
         title="Loading this inbound like."
         description="Fetching protected Jared context."
       />
@@ -316,13 +293,12 @@ export function JaredInboundDetailPage() {
   if (error || !context) {
     return (
       <PageShell
-        eyebrow="Inbound detail"
         title="This inbound like is unavailable."
         description={error ?? 'No relationship matched this id.'}
       >
         <Link
           className="rounded-full bg-blush-500 px-5 py-3 text-sm font-extrabold text-cream-50 shadow-glow"
-          to="/jared/inbound"
+          to="/operator/inbound"
         >
           Back to inbound
         </Link>
@@ -340,24 +316,23 @@ export function JaredInboundDetailPage() {
   );
 }
 
-export function JaredMatchesPage() {
-  const { contexts, loading, error } = useJaredContexts('matched');
+export function OperatorMatchesPage() {
+  const { contexts, loading, error } = useOperatorContexts('matched');
 
   return (
-    <PageShell
-      eyebrow="Matches"
-      title="Matched conversations are ready."
-      description="This list shows match state with last-message and unread placeholders only; full messaging belongs to Task 7."
-    >
+    <PageShell title="Matches">
       <div className="space-y-4">
         {loading ? (
-          <EmptyJaredState title="Loading matches" description="Checking matched relationships." />
+          <EmptyOperatorState
+            title="Loading matches"
+            description="Checking matched relationships."
+          />
         ) : null}
-        {error ? <EmptyJaredState title="Matches unavailable" description={error} /> : null}
+        {error ? <EmptyOperatorState title="Matches unavailable" description={error} /> : null}
         {!loading && !error && !contexts.length ? (
-          <EmptyJaredState
+          <EmptyOperatorState
             title="No active matches"
-            description="Match Back from inbound likes to open a conversation placeholder."
+            description="Match with someone who liked you to start a conversation."
           />
         ) : null}
         {contexts.map((context) => (
@@ -380,10 +355,7 @@ export function JaredMatchesPage() {
               <RelationshipStatusBadge status={context.relationship.status} />
             </div>
             <p className="mt-5 rounded-3xl border border-blush-100 bg-cream-50/80 p-4 text-sm leading-6 text-ink-600">
-              Last-message placeholder: {context.latestMessage?.body ?? 'No messages yet.'}
-            </p>
-            <p className="mt-3 text-sm font-bold text-blush-600">
-              Unread placeholder: none calculated until Task 7.
+              {context.latestMessage?.body ?? 'No messages yet.'}
             </p>
           </article>
         ))}
@@ -392,7 +364,7 @@ export function JaredMatchesPage() {
   );
 }
 
-export function JaredMessagesPage() {
+export function OperatorMessagesPage() {
   const [conversations, setConversations] = useState<MessagingConversation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -404,9 +376,9 @@ export function JaredMessagesPage() {
     setError(null);
 
     try {
-      setConversations(await fetchJaredMessagingConversations());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to load Jared conversations.');
+      setConversations(await fetchOperatorMessagingConversations());
+    } catch {
+      setError('Unable to load Jared conversations.');
     } finally {
       setLoading(false);
     }
@@ -415,17 +387,15 @@ export function JaredMessagesPage() {
   useEffect(() => {
     let mounted = true;
 
-    fetchJaredMessagingConversations()
+    fetchOperatorMessagingConversations()
       .then((nextConversations) => {
         if (mounted) {
           setConversations(nextConversations);
         }
       })
-      .catch((caught) => {
+      .catch(() => {
         if (mounted) {
-          setError(
-            caught instanceof Error ? caught.message : 'Unable to load Jared conversations.'
-          );
+          setError('Unable to load Jared conversations.');
         }
       })
       .finally(() => {
@@ -440,20 +410,16 @@ export function JaredMessagesPage() {
   }, []);
 
   return (
-    <PageShell
-      eyebrow="Jared messages"
-      title="Reply only where the match is mutual."
-      description="Jared sees open conversations created by the matched relationship contract—never pending likes or user-to-user threads."
-    >
+    <PageShell title="Messages">
       <div className="space-y-4">
         {loading ? (
-          <EmptyJaredState
+          <EmptyOperatorState
             title="Loading conversations"
             description="Checking open matched conversations."
           />
         ) : null}
-        {error ? <EmptyJaredState title="Messages unavailable" description={error} /> : null}
-        <ConversationList basePath="/jared/messages" conversations={conversations} />
+        {error ? <EmptyOperatorState title="Messages unavailable" description={error} /> : null}
+        <ConversationList basePath="/operator/messages" conversations={conversations} />
         <button
           className="rounded-full border border-blush-100 bg-cream-50/80 px-4 py-2 text-sm font-extrabold text-blush-600"
           onClick={() => void load(false)}
@@ -466,15 +432,13 @@ export function JaredMessagesPage() {
   );
 }
 
-export function JaredMessagesDetailPage() {
+export function OperatorMessagesDetailPage() {
   const { id } = useParams();
   const [conversation, setConversation] = useState<MessagingConversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [realtimeText, setRealtimeText] = useState(
-    'Refresh is available if live updates are unavailable.'
-  );
+  const [realtimeText, setRealtimeText] = useState('');
 
   const load = useCallback(
     async (showLoading = true) => {
@@ -490,14 +454,14 @@ export function JaredMessagesDetailPage() {
       setError(null);
 
       try {
-        const nextConversation = await fetchJaredMessagingConversation(id);
+        const nextConversation = await fetchOperatorMessagingConversation(id);
         setConversation(nextConversation);
         setMessages(nextConversation ? await fetchMessages(nextConversation.conversation.id) : []);
         if (nextConversation) {
           void markReceivedMessagesRead(nextConversation.conversation.id);
         }
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Unable to load this conversation.');
+      } catch {
+        setError('Unable to load this conversation.');
       } finally {
         setLoading(false);
       }
@@ -520,7 +484,7 @@ export function JaredMessagesDetailPage() {
       };
     }
 
-    fetchJaredMessagingConversation(id)
+    fetchOperatorMessagingConversation(id)
       .then(async (nextConversation) => {
         const nextMessages = nextConversation
           ? await fetchMessages(nextConversation.conversation.id)
@@ -533,9 +497,9 @@ export function JaredMessagesDetailPage() {
           void markReceivedMessagesRead(nextConversation.conversation.id);
         }
       })
-      .catch((caught) => {
+      .catch(() => {
         if (mounted) {
-          setError(caught instanceof Error ? caught.message : 'Unable to load this conversation.');
+          setError('Unable to load this conversation.');
         }
       })
       .finally(() => {
@@ -557,16 +521,10 @@ export function JaredMessagesDetailPage() {
     const subscription = subscribeToConversationMessages(conversation.conversation.id, () => {
       fetchMessages(conversation.conversation.id)
         .then(setMessages)
-        .catch(() =>
-          setRealtimeText('Live update arrived, but refresh failed. Use Refresh to retry.')
-        );
+        .catch(() => setRealtimeText('Couldn’t load new messages. Try refreshing.'));
     });
     Promise.resolve().then(() => {
-      setRealtimeText(
-        subscription.realtime
-          ? 'Live updates are on for this conversation.'
-          : `Live updates unavailable: ${subscription.reason}. Use Refresh to check for replies.`
-      );
+      setRealtimeText(subscription.realtime ? '' : 'Refresh to check for replies.');
     });
 
     return subscription.unsubscribe;
@@ -579,27 +537,23 @@ export function JaredMessagesDetailPage() {
 
     const result = await sendCurrentUserMessage(conversation.conversation.id, body);
     if (result.error) {
-      setError(result.error.message);
+      setError('Couldn’t save your changes. Please try again.');
       return;
     }
     await load(false);
   }
 
   return (
-    <PageShell
-      eyebrow="Jared message detail"
-      title="You and Jared matched"
-      description="Jared replies only through the same matched/open conversation gate normal users use."
-    >
+    <PageShell title="Messages">
       {loading ? (
-        <EmptyJaredState
+        <EmptyOperatorState
           title="Loading conversation"
           description="Checking relationship and conversation status before enabling replies."
         />
       ) : null}
-      {error ? <EmptyJaredState title="Message thread unavailable" description={error} /> : null}
+      {error ? <EmptyOperatorState title="Message thread unavailable" description={error} /> : null}
       {!loading && !conversation ? (
-        <EmptyJaredState
+        <EmptyOperatorState
           title="Start the conversation"
           description="No matched open conversation was found for this route."
         />
@@ -607,7 +561,7 @@ export function JaredMessagesDetailPage() {
       {conversation ? (
         <ChatThread
           conversation={conversation}
-          currentUserId={conversation.conversation.jared_user_id}
+          currentUserId={conversation.conversation.operator_user_id}
           disabledReason="Jared replies only when the relationship is matched and the conversation is open."
           messages={messages}
           onRefresh={() => void load(false)}
@@ -619,8 +573,8 @@ export function JaredMessagesDetailPage() {
   );
 }
 
-export function JaredProfilesPage() {
-  const [profiles, setProfiles] = useState<JaredProfile[]>([]);
+export function DiscoveryProfilesPage() {
+  const [profiles, setProfiles] = useState<DiscoveryProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -632,9 +586,9 @@ export function JaredProfilesPage() {
     setError(null);
 
     try {
-      setProfiles(await listAllJaredProfilesForJared());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to load Jared profiles.');
+      setProfiles(await listAllDiscoveryProfilesForOperator());
+    } catch {
+      setError('Unable to load Jared profiles.');
     } finally {
       setLoading(false);
     }
@@ -643,15 +597,15 @@ export function JaredProfilesPage() {
   useEffect(() => {
     let mounted = true;
 
-    listAllJaredProfilesForJared()
+    listAllDiscoveryProfilesForOperator()
       .then((nextProfiles) => {
         if (mounted) {
           setProfiles(nextProfiles);
         }
       })
-      .catch((caught) => {
+      .catch(() => {
         if (mounted) {
-          setError(caught instanceof Error ? caught.message : 'Unable to load Jared profiles.');
+          setError('Unable to load Jared profiles.');
         }
       })
       .finally(() => {
@@ -673,7 +627,7 @@ export function JaredProfilesPage() {
     const result = await action();
 
     if (result.error) {
-      setStatus(result.error.message);
+      setStatus('Couldn’t save your changes. Please try again.');
       return;
     }
 
@@ -682,15 +636,11 @@ export function JaredProfilesPage() {
   }
 
   return (
-    <PageShell
-      eyebrow="Jared profiles"
-      title="Manage the swipe-deck versions of Jared."
-      description="Create, pause, archive, reorder, and preview profiles without exposing CMS labels to normal users."
-    >
+    <PageShell title="Discovery profiles" description="Choose which profiles appear in discovery.">
       <div className="mb-5 flex flex-wrap gap-3">
         <Link
           className="rounded-full bg-blush-500 px-5 py-3 text-sm font-extrabold text-cream-50 shadow-glow"
-          to="/jared/profiles/new"
+          to="/operator/profiles/new"
         >
           New profile
         </Link>
@@ -703,30 +653,27 @@ export function JaredProfilesPage() {
         </button>
       </div>
       {loading ? (
-        <EmptyJaredState
-          title="Loading profiles"
-          description="Checking the live CMS table for Jared profile rows."
-        />
+        <EmptyOperatorState title="Loading profiles" description="Loading your profiles." />
       ) : null}
-      {error ? <EmptyJaredState title="Profiles unavailable" description={error} /> : null}
-      {status ? <EmptyJaredState title="Profile update" description={status} /> : null}
-      <JaredProfileList
+      {error ? <EmptyOperatorState title="Profiles unavailable" description={error} /> : null}
+      {status ? <EmptyOperatorState title="Profile update" description={status} /> : null}
+      <DiscoveryProfileList
         onArchive={(profile) =>
           void handleMutation(
-            () => archiveJaredProfile(profile.id),
+            () => archiveDiscoveryProfile(profile.id),
             'Profile archived without hard-deleting it.'
           )
         }
         onMove={(profile, direction) =>
           void handleMutation(
-            () => updateJaredProfileSortOrder(profiles, profile.id, direction),
+            () => updateDiscoveryProfileSortOrder(profiles, profile.id, direction),
             'Profile sort order updated.'
           )
         }
         onToggleActive={(profile) =>
           void handleMutation(
             () =>
-              updateJaredProfile(profile.id, {
+              updateDiscoveryProfile(profile.id, {
                 active: !profile.active,
                 archived: profile.archived && !profile.active ? false : profile.archived
               }),
@@ -735,7 +682,7 @@ export function JaredProfilesPage() {
         }
         onToggleDemo={(profile) =>
           void handleMutation(
-            () => updateJaredProfile(profile.id, { demo_eligible: !profile.demo_eligible }),
+            () => updateDiscoveryProfile(profile.id, { demo_eligible: !profile.demo_eligible }),
             'Profile demo eligibility updated.'
           )
         }
@@ -745,16 +692,16 @@ export function JaredProfilesPage() {
   );
 }
 
-export function JaredProfileNewPage() {
+export function DiscoveryProfileNewPage() {
   const navigate = useNavigate();
   const [status, setStatus] = useState<string | null>(null);
 
-  async function handleCreate(input: JaredProfileInsert | JaredProfileUpdate) {
+  async function handleCreate(input: DiscoveryProfileInsert | DiscoveryProfileUpdate) {
     setStatus(null);
-    const result = await createJaredProfile(input as JaredProfileInsert);
+    const result = await createDiscoveryProfile(input as DiscoveryProfileInsert);
 
     if (result.error) {
-      setStatus(result.error.message);
+      setStatus('Couldn’t save your changes. Please try again.');
       return;
     }
 
@@ -763,24 +710,23 @@ export function JaredProfileNewPage() {
       return;
     }
 
-    navigate(result.data ? `/jared/profiles/${result.data.id}` : '/jared/profiles');
+    navigate(result.data ? `/operator/profiles/${result.data.id}` : '/operator/profiles');
   }
 
   return (
     <PageShell
-      eyebrow="New Jared profile"
       title="Create a new profile card."
       description="Draft profiles can stay inactive until Jared is ready to add them to the normal swipe deck."
     >
-      {status ? <EmptyJaredState title="Create unavailable" description={status} /> : null}
-      <JaredProfileForm onSubmit={handleCreate} profile={null} />
+      {status ? <EmptyOperatorState title="Create unavailable" description={status} /> : null}
+      <DiscoveryProfileForm onSubmit={handleCreate} profile={null} />
     </PageShell>
   );
 }
 
-export function JaredProfileEditPage() {
+export function DiscoveryProfileEditPage() {
   const { id } = useParams();
-  const [profile, setProfile] = useState<JaredProfile | null>(null);
+  const [profile, setProfile] = useState<DiscoveryProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -796,9 +742,9 @@ export function JaredProfileEditPage() {
     setError(null);
 
     try {
-      setProfile(await getJaredProfileForJared(id));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to load this Jared profile.');
+      setProfile(await getDiscoveryProfileForOperator(id));
+    } catch {
+      setError('Unable to load this Jared profile.');
     } finally {
       setLoading(false);
     }
@@ -820,15 +766,15 @@ export function JaredProfileEditPage() {
       };
     }
 
-    getJaredProfileForJared(id)
+    getDiscoveryProfileForOperator(id)
       .then((nextProfile) => {
         if (mounted) {
           setProfile(nextProfile);
         }
       })
-      .catch((caught) => {
+      .catch(() => {
         if (mounted) {
-          setError(caught instanceof Error ? caught.message : 'Unable to load this Jared profile.');
+          setError('Unable to load this Jared profile.');
         }
       })
       .finally(() => {
@@ -842,17 +788,17 @@ export function JaredProfileEditPage() {
     };
   }, [id]);
 
-  async function handleUpdate(input: JaredProfileInsert | JaredProfileUpdate) {
+  async function handleUpdate(input: DiscoveryProfileInsert | DiscoveryProfileUpdate) {
     if (!profile) {
       setStatus('Profile is not loaded yet.');
       return;
     }
 
     setStatus(null);
-    const result = await updateJaredProfile(profile.id, input);
+    const result = await updateDiscoveryProfile(profile.id, input);
 
     if (result.error) {
-      setStatus(result.error.message);
+      setStatus('Couldn’t save your changes. Please try again.');
       return;
     }
 
@@ -866,163 +812,69 @@ export function JaredProfileEditPage() {
   }
 
   return (
-    <PageShell
-      eyebrow="Edit Jared profile"
-      title="Tune one Jared profile."
-      description="Profile edits stay in the data layer, and the preview uses the same surface normal users see."
-    >
+    <PageShell title="Edit profile" description="Update the photos and details on this profile.">
       <div className="mb-5 flex flex-wrap gap-3">
         <Link
           className="rounded-full border border-blush-100 bg-cream-50/80 px-5 py-3 text-sm font-extrabold text-merlot-900"
-          to="/jared/profiles"
+          to="/operator/profiles"
         >
           Back to profiles
         </Link>
       </div>
       {loading ? (
-        <EmptyJaredState
-          title="Loading profile"
-          description="Fetching the CMS row before opening the editor."
-        />
+        <EmptyOperatorState title="Loading profile" description="Loading profile details." />
       ) : null}
-      {error ? <EmptyJaredState title="Profile unavailable" description={error} /> : null}
-      {status ? <EmptyJaredState title="Profile save" description={status} /> : null}
+      {error ? <EmptyOperatorState title="Profile unavailable" description={error} /> : null}
+      {status ? <EmptyOperatorState title="Profile save" description={status} /> : null}
       {!loading && !profile ? (
-        <EmptyJaredState
+        <EmptyOperatorState
           title="Profile not found"
           description="No Jared profile matched this id or slug."
         />
       ) : null}
-      {profile ? <JaredProfileForm onSubmit={handleUpdate} profile={profile} /> : null}
+      {profile ? <DiscoveryProfileForm onSubmit={handleUpdate} profile={profile} /> : null}
     </PageShell>
   );
 }
 
-export function JaredDemoPage() {
-  const [demoState, setDemoState] = useState<JaredDemoState>(() => getJaredDemoState());
-  const [stage, setStage] = useState<DemoStage>('launch');
-  const [canShare, setCanShare] = useState(false);
-  const [shareStatus, setShareStatus] = useState(
-    'Share is available when this device supports native or web sharing.'
-  );
-
-  const demoProfiles = buildJaredDemoDeck([], demoState.deckSize);
-  const eligibleCount = getDemoEligibleJaredProfiles([]).length;
-
+export function OperatorDemoPage() {
+  const accountId = useOutletContext<string>();
+  useEffect(() => {
+    sessionStorage.setItem(ACTIVE_DEMO_ACCOUNT, accountId);
+  }, [accountId]);
+  const navigate = useNavigate();
+  const [profiles, setProfiles] = useState<DiscoveryProfile[] | null>(null);
+  const [error, setError] = useState(false);
   useEffect(() => {
     let mounted = true;
-
-    async function detectShareCapability() {
-      if (typeof navigator !== 'undefined' && 'share' in navigator) {
-        setCanShare(true);
-        setShareStatus('Share Link is ready for web share.');
-        return;
-      }
-
-      try {
-        const { Share } = await import('@capacitor/share');
-        const result = await Share.canShare();
-        if (mounted && result.value) {
-          setCanShare(true);
-          setShareStatus('Share Link is ready for Capacitor Share.');
-        }
-      } catch {
-        if (mounted) {
-          setShareStatus(
-            'Share Link is unavailable in this browser. Copy /jared/demo manually if needed.'
-          );
-        }
-      }
-    }
-
-    void detectShareCapability();
-
+    listAllDiscoveryProfilesForOperator()
+      .then((rows) => {
+        if (mounted) setProfiles(rows.filter((p) => p.active && !p.archived && p.demo_eligible));
+      })
+      .catch(() => {
+        if (mounted) setError(true);
+      });
     return () => {
       mounted = false;
     };
   }, []);
-
-  function handleDeckSizeChange(deckSize: DemoDeckSize) {
-    const nextState = resetJaredDemoState(deckSize);
-    setDemoState(nextState);
-    setStage('launch');
+  function endDemo() {
+    sessionStorage.removeItem(ACTIVE_DEMO_ACCOUNT);
+    navigate('/operator', { replace: true });
   }
-
-  function handleStart() {
-    const nextState = resetJaredDemoState(demoState.deckSize);
-    setDemoState(nextState);
-    setStage('swiping');
-  }
-
-  function handleEndDemo() {
-    const nextState = endJaredDemoMode();
-    setDemoState(nextState);
-    setStage('launch');
-  }
-
-  async function handleShare() {
-    const url =
-      typeof window === 'undefined' ? '/jared/demo' : `${window.location.origin}/jared/demo`;
-    const shareData = {
-      title: 'DateJared demo',
-      text: 'Open the guarded local-only DateJared demo.',
-      url
-    };
-
-    try {
-      if (typeof navigator !== 'undefined' && 'share' in navigator) {
-        await navigator.share(shareData);
-        setShareStatus('Demo link shared.');
-        return;
-      }
-
-      const { Share } = await import('@capacitor/share');
-      await Share.share(shareData);
-      setShareStatus('Demo link shared.');
-    } catch {
-      setShareStatus('Share was cancelled or unavailable. No demo data was written.');
-    }
-  }
-
-  if (stage === 'complete') {
-    return (
-      <DemoSwipeFlow
-        canShare={canShare}
-        onComplete={() => undefined}
-        onEndDemo={handleEndDemo}
-        onShare={() => void handleShare()}
-        profiles={[]}
-        shareStatus={shareStatus}
-        state={demoState}
-      />
-    );
-  }
-
-  return (
-    <div className="space-y-5">
-      {stage === 'launch' ? (
-        <DemoLauncher
-          availableProfiles={eligibleCount}
-          deckSize={demoState.deckSize}
-          onDeckSizeChange={handleDeckSizeChange}
-          onStart={handleStart}
-        />
-      ) : (
-        <DemoSwipeFlow
-          canShare={canShare}
-          onComplete={() => setStage('complete')}
-          onEndDemo={handleEndDemo}
-          onShare={() => void handleShare()}
-          profiles={demoProfiles.length ? demoProfiles : buildJaredDemoDeck([], DEMO_DECK_SIZES[0])}
-          shareStatus={shareStatus}
-          state={demoState}
-        />
-      )}
+  return profiles ? (
+    <SwipeDeck profiles={profiles} demo onEndDemo={endDemo} />
+  ) : (
+    <div>
+      <p role="status">{error ? 'Couldn’t load profiles.' : 'Loading profiles…'}</p>
+      <button className="min-h-11 text-sm font-semibold underline" onClick={endDemo}>
+        End demo
+      </button>
     </div>
   );
 }
 
-export function JaredSettingsPage() {
+export function OperatorSettingsPage() {
   const [requests, setRequests] = useState<DeletionRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<string | null>(null);
@@ -1032,9 +884,9 @@ export function JaredSettingsPage() {
     setStatus(null);
 
     try {
-      setRequests(await fetchDeletionRequestsForJared());
-    } catch (caught) {
-      setStatus(caught instanceof Error ? caught.message : 'Unable to load deletion requests.');
+      setRequests(await fetchDeletionRequestsForOperator());
+    } catch {
+      setStatus('Unable to load deletion requests.');
     } finally {
       setLoading(false);
     }
@@ -1046,10 +898,10 @@ export function JaredSettingsPage() {
 
   async function handleStatusChange(id: string, nextStatus: DeletionRequestStatus) {
     setStatus(`Marking request ${nextStatus}.`);
-    const result = await updateDeletionRequestForJared(id, { status: nextStatus });
+    const result = await updateDeletionRequestForOperator(id, { status: nextStatus });
 
     if (result.error) {
-      setStatus(result.error.message);
+      setStatus('Couldn’t save your changes. Please try again.');
       return;
     }
 
@@ -1065,18 +917,18 @@ export function JaredSettingsPage() {
   }
 
   return (
-    <PageShell
-      eyebrow="Jared settings"
-      title="Workspace safety controls"
-      description="Account-level controls for Jared stay behind the existing role guard, including deletion request review."
-    >
+    <PageShell title="Account settings" description="Review account deletion requests.">
       <div className="space-y-4">
-        <EmptyJaredState
-          title="Route guard"
-          description="This route renders only after profiles.role is confirmed as jared."
-        />
+        <button
+          className="font-bold underline"
+          onClick={() =>
+            void signOut().catch(() => setStatus('Couldn’t sign out. Please try again.'))
+          }
+        >
+          Sign out
+        </button>
         {loading ? (
-          <EmptyJaredState
+          <EmptyOperatorState
             title="Loading deletion requests"
             description="Checking requested, completed, and cancelled account deletion records."
           />
@@ -1090,7 +942,7 @@ export function JaredSettingsPage() {
           </p>
         ) : null}
         {!loading && !requests.length ? (
-          <EmptyJaredState
+          <EmptyOperatorState
             title="No deletion requests"
             description="Signed-in user deletion requests will appear here after submission."
           />

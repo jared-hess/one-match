@@ -14,13 +14,19 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.svg', 'pwa-192.svg', 'pwa-512.svg'],
+      includeAssets: [
+        'favicon.svg',
+        'apple-touch-icon.svg',
+        'pwa-192.svg',
+        'pwa-512.svg',
+        'starter-photos/*.svg'
+      ],
       manifest: {
         name: 'DateJared',
         short_name: 'DateJared',
         description: 'A private, mobile-first dating app experience.',
-        theme_color: '#f46f64',
-        background_color: '#fff7f2',
+        theme_color: '#512338',
+        background_color: '#faf7f4',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',

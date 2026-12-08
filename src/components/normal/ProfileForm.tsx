@@ -1,8 +1,13 @@
-import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { fetchOwnProfile, upsertOwnProfile } from '../../lib/profiles';
-import { replayQueuedSwipes } from '../../lib/swipes';
+import { useEffect, useState, type FormEvent } from 'react';
+import { updateOwnProfile, upsertOwnProfile } from '../../lib/profiles';
 import { getSupabase } from '../../lib/supabase';
+import {
+  getMemberPhotoPreviews,
+  uploadMemberPhotos,
+  removeMemberPhotos
+} from '../../lib/memberPhotos';
+import { ProfilePhotoPicker } from './ProfilePhotoPicker';
+import type { Profile } from '../../types';
 
 type FormState = {
   display_name: string;
@@ -14,26 +19,50 @@ type FormState = {
   social_link: string;
 };
 
-const initialState: FormState = {
-  display_name: '',
-  age_confirmed: false,
-  city: '',
-  bio: '',
-  looking_for: '',
-  good_first_date: '',
-  social_link: ''
-};
-
-export function ProfileForm() {
-  const [form, setForm] = useState<FormState>(initialState);
-  const [status, setStatus] = useState(
-    'Complete the required fields before replaying any saved likes.'
-  );
+export function ProfileForm({
+  profile,
+  onCancel,
+  onComplete
+}: {
+  profile: Profile | null;
+  onCancel?: () => void;
+  onComplete: () => void;
+}) {
+  const [form, setForm] = useState<FormState>(() => ({
+    display_name: profile?.display_name ?? '',
+    city: profile?.city ?? '',
+    age_confirmed: profile?.age_confirmed ?? false,
+    bio: profile?.bio ?? '',
+    looking_for: profile?.looking_for ?? '',
+    good_first_date: profile?.good_first_date ?? '',
+    social_link: profile?.social_link ?? ''
+  }));
+  const editing = Boolean(onCancel);
+  const [photos, setPhotos] = useState<(File | string)[]>(() => profile?.photo_urls ?? []);
+  const [previews, setPreviews] = useState(new Map<string, string>());
+  useEffect(() => {
+    if (!profile?.photo_urls.length) return;
+    const backend = getSupabase();
+    if (!backend.available) return;
+    let active = true;
+    getMemberPhotoPreviews(backend.client, [profile])
+      .then((urls) => {
+        if (active) setPreviews(urls);
+      })
+      .catch(() => {
+        /* Keep the saved photo slots available if previews fail. */
+      });
+    return () => {
+      active = false;
+    };
+  }, [profile]);
+  const [status, setStatus] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const requiredReady = form.display_name.trim() && form.city.trim() && form.age_confirmed;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
 
     if (!requiredReady) {
       setStatus('Display name, 18+ confirmation, and city are required.');
@@ -41,73 +70,89 @@ export function ProfileForm() {
     }
 
     setSubmitting(true);
-    const supabase = getSupabase();
-
-    if (!supabase.available) {
-      setStatus(
-        'Profile details are saved in this form only for now. Add Supabase keys before queued likes can replay.'
+    let failure = 'Your profile could not be saved. Please try again.';
+    try {
+      const supabase = getSupabase();
+      if (!supabase.available) throw new Error();
+      const {
+        data: { user }
+      } = await supabase.client.auth.getUser();
+      if (!user || (profile && profile.user_id !== user.id)) {
+        setStatus('Sign in again to save your profile.');
+        return;
+      }
+      failure = 'Your photos could not be uploaded. Please try again.';
+      const files = photos.filter((photo): photo is File => typeof photo !== 'string');
+      setStatus(files.length ? 'Uploading your photos…' : '');
+      const uploaded = files.length
+        ? await uploadMemberPhotos(supabase.client, user.id, files)
+        : [];
+      failure = 'Your profile could not be saved. Please try again.';
+      setStatus('Saving your profile…');
+      let nextUpload = 0;
+      const photoUrls = photos.map((photo) =>
+        typeof photo === 'string' ? photo : uploaded[nextUpload++]
       );
+      const details = {
+        display_name: form.display_name.trim(),
+        city: form.city.trim(),
+        bio: form.bio.trim() || null,
+        looking_for: form.looking_for.trim() || null,
+        good_first_date: form.good_first_date.trim() || null,
+        social_link: form.social_link.trim() || null,
+        photo_urls: photoUrls
+      };
+      const result =
+        editing && profile
+          ? await updateOwnProfile(details, { original: profile })
+          : await upsertOwnProfile({
+              ...details,
+              user_id: user.id,
+              email: user.email ?? null,
+              age_confirmed: form.age_confirmed,
+              onboarding_completed_at: new Date().toISOString()
+            });
+
+      if (result.error) {
+        // A transport error can arrive after the database committed. Only roll back
+        // uploads when the database explicitly rejected the profile.
+        if ('code' in result.error && result.error.code)
+          await removeMemberPhotos(supabase.client, uploaded);
+        if (editing && 'code' in result.error && result.error.code === 'PGRST116')
+          failure =
+            'Your profile changed since you opened it. Cancel and reopen it to load the latest version.';
+        throw result.error;
+      }
+      const removed =
+        profile?.photo_urls.filter(
+          (path) => path.startsWith(user.id + '/') && !photoUrls.includes(path)
+        ) ?? [];
+      // The profile is already saved. A storage cleanup failure must not repeat the edit.
+      if (removed.length) await removeMemberPhotos(supabase.client, removed).catch(() => undefined);
+      onComplete();
+    } catch {
+      setStatus(failure);
+    } finally {
       setSubmitting(false);
-      return;
     }
-
-    const userResult = await supabase.client.auth.getUser();
-    const user = userResult.data.user;
-
-    if (!user) {
-      setStatus('Sign in before saving your profile and replaying queued likes.');
-      setSubmitting(false);
-      return;
-    }
-
-    const result = await upsertOwnProfile({
-      user_id: user.id,
-      email: user.email ?? null,
-      display_name: form.display_name.trim(),
-      age_confirmed: form.age_confirmed,
-      city: form.city.trim(),
-      bio: form.bio.trim() || null,
-      looking_for: form.looking_for.trim() || null,
-      good_first_date: form.good_first_date.trim() || null,
-      social_link: form.social_link.trim() || null,
-      onboarding_completed_at: new Date().toISOString()
-    });
-
-    if (result.error) {
-      setStatus(result.error.message);
-      setSubmitting(false);
-      return;
-    }
-
-    await fetchOwnProfile();
-    const replay = await replayQueuedSwipes();
-    setStatus(
-      replay.retained.length
-        ? (replay.reason ?? 'Some likes remain queued locally.')
-        : `Profile complete. Replayed ${replay.replayed} saved like${replay.replayed === 1 ? '' : 's'}.`
-    );
-    setSubmitting(false);
   }
 
   return (
-    <form
-      className="rounded-app border border-white/80 bg-white/84 p-6 shadow-card backdrop-blur-xl"
-      onSubmit={handleSubmit}
-    >
-      <p className="text-xs font-extrabold uppercase tracking-[0.28em] text-blush-600">
-        Complete profile
-      </p>
-      <h1 className="mt-4 font-display text-4xl font-semibold leading-none tracking-[-0.04em] text-merlot-900">
-        Tell Jared enough to respond seriously.
+    <form className="py-4" onSubmit={handleSubmit}>
+      <h1 className="font-display text-4xl font-semibold leading-none tracking-[-0.04em] text-merlot-900">
+        {editing ? 'Edit profile' : 'Create your profile'}
       </h1>
-      <p className="mt-4 text-sm leading-6 text-ink-600">
-        Required: display name, 18+ confirmation, and city. Optional details can stay brief.
-      </p>
-      <div className="mt-6 space-y-4">
+      {!editing && (
+        <p className="mt-4 text-sm leading-6 text-ink-600">
+          Add your name and city to get started.
+        </p>
+      )}
+      <fieldset disabled={submitting} className="mt-6 space-y-4">
+        <ProfilePhotoPicker photos={photos} onChange={setPhotos} previews={previews} />
         <label className="block text-sm font-bold text-ink-900">
           Display name
           <input
-            className="mt-2 w-full rounded-3xl border border-blush-100 bg-cream-50/70 px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
+            className="mt-2 w-full rounded-xl border border-blush-100 bg-white px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
             onChange={(event) => setForm({ ...form, display_name: event.target.value })}
             required
             value={form.display_name}
@@ -116,71 +161,77 @@ export function ProfileForm() {
         <label className="block text-sm font-bold text-ink-900">
           City
           <input
-            className="mt-2 w-full rounded-3xl border border-blush-100 bg-cream-50/70 px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
+            className="mt-2 w-full rounded-xl border border-blush-100 bg-white px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
             onChange={(event) => setForm({ ...form, city: event.target.value })}
             required
             value={form.city}
           />
         </label>
-        <label className="flex items-start gap-3 rounded-3xl border border-blush-100 bg-cream-50/70 p-4 text-sm font-bold text-ink-900">
-          <input
-            className="mt-1 h-4 w-4 accent-blush-500"
-            checked={form.age_confirmed}
-            onChange={(event) => setForm({ ...form, age_confirmed: event.target.checked })}
-            required
-            type="checkbox"
-          />
-          I confirm I am 18 or older.
-        </label>
+        {!editing && (
+          <label className="flex items-start gap-3 rounded-xl border border-blush-100 bg-white p-4 text-sm font-bold text-ink-900">
+            <input
+              className="mt-1 h-4 w-4 accent-blush-500"
+              checked={form.age_confirmed}
+              onChange={(event) => setForm({ ...form, age_confirmed: event.target.checked })}
+              required
+              type="checkbox"
+            />
+            I confirm I am 18 or older.
+          </label>
+        )}
         <label className="block text-sm font-bold text-ink-900">
-          Bio
+          Bio (optional)
           <textarea
-            className="mt-2 min-h-24 w-full rounded-3xl border border-blush-100 bg-cream-50/70 px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
+            className="mt-2 min-h-24 w-full border border-blush-100 bg-white px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
             onChange={(event) => setForm({ ...form, bio: event.target.value })}
             value={form.bio}
           />
         </label>
         <label className="block text-sm font-bold text-ink-900">
-          Looking for
+          Looking for (optional)
           <input
-            className="mt-2 w-full rounded-3xl border border-blush-100 bg-cream-50/70 px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
+            className="mt-2 w-full rounded-xl border border-blush-100 bg-white px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
             onChange={(event) => setForm({ ...form, looking_for: event.target.value })}
             value={form.looking_for}
           />
         </label>
         <label className="block text-sm font-bold text-ink-900">
-          Good first date
+          Ideal first date (optional)
           <input
-            className="mt-2 w-full rounded-3xl border border-blush-100 bg-cream-50/70 px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
+            className="mt-2 w-full rounded-xl border border-blush-100 bg-white px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
             onChange={(event) => setForm({ ...form, good_first_date: event.target.value })}
             value={form.good_first_date}
           />
         </label>
         <label className="block text-sm font-bold text-ink-900">
-          Social link or photo note
+          Social link (optional)
           <input
-            className="mt-2 w-full rounded-3xl border border-blush-100 bg-cream-50/70 px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
+            className="mt-2 w-full rounded-xl border border-blush-100 bg-white px-4 py-3 text-ink-900 outline-none focus:border-blush-500"
             onChange={(event) => setForm({ ...form, social_link: event.target.value })}
             value={form.social_link}
           />
         </label>
-      </div>
+      </fieldset>
       <button
         className="mt-6 w-full rounded-full bg-blush-500 px-5 py-3 text-sm font-extrabold text-cream-50 shadow-glow disabled:cursor-not-allowed disabled:bg-blush-100"
         disabled={!requiredReady || submitting}
         type="submit"
       >
-        {submitting ? 'Saving carefully...' : 'Save profile'}
+        {submitting ? 'Saving…' : editing ? 'Save changes' : 'Save profile'}
       </button>
+      {onCancel && (
+        <button
+          type="button"
+          className="mt-2 min-h-11 w-full text-sm font-bold text-merlot-900"
+          disabled={submitting}
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+      )}
       <p className="mt-4 text-sm leading-6 text-ink-600" role="status">
         {status}
       </p>
-      <Link
-        className="mt-4 inline-flex text-sm font-extrabold text-blush-600 underline underline-offset-4"
-        to="/swipe"
-      >
-        Return to discovery
-      </Link>
     </form>
   );
 }

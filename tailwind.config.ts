@@ -23,15 +23,15 @@ export default {
         }
       },
       fontFamily: {
-        display: ['Fraunces', 'Georgia', 'serif'],
+        display: ['Manrope', 'system-ui', 'sans-serif'],
         body: ['Manrope', 'Avenir Next', 'sans-serif']
       },
       boxShadow: {
-        card: '0 24px 80px rgb(var(--color-merlot-900) / 0.14)',
-        glow: '0 20px 70px rgb(var(--color-blush-500) / 0.28)'
+        card: '0 3px 14px rgb(var(--color-ink-900) / 0.065)',
+        glow: '0 2px 6px rgb(var(--color-merlot-900) / 0.13)'
       },
       borderRadius: {
-        app: '2rem'
+        app: '1.25rem'
       }
     }
   },

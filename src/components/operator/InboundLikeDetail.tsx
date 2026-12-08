@@ -1,4 +1,4 @@
-import { isProfileCompleteForJared } from '../../lib/relationships';
+import { isProfileCompleteForOperator } from '../../lib/relationships';
 import type { InboundRelationshipContext, RelationshipStatus } from '../../types';
 import { PrivateNotesPanel } from './PrivateNotesPanel';
 import { RelationshipStatusBadge } from './RelationshipStatusBadge';
@@ -40,7 +40,7 @@ export function InboundLikeDetail({
     conversation
   } = context;
   const displayName = userProfile?.display_name?.trim() || 'Unknown user';
-  const photoUrl = userProfile?.photo_urls[0];
+  const photos = userProfile?.photo_urls ?? [];
 
   return (
     <div className="space-y-5">
@@ -52,12 +52,17 @@ export function InboundLikeDetail({
             </p>
             <RelationshipStatusBadge status={relationship.status} tone="dark" />
           </div>
-          {photoUrl ? (
-            <img
-              alt={`${displayName} profile`}
-              className="mt-12 h-28 w-28 rounded-[2rem] object-cover shadow-card"
-              src={photoUrl}
-            />
+          {photos.length ? (
+            <div className="mt-8 flex snap-x gap-3 overflow-x-auto">
+              {photos.map((url, index) => (
+                <img
+                  key={url}
+                  alt={`${displayName}, photo ${index + 1} of ${photos.length}`}
+                  className="aspect-[3/4] w-3/4 shrink-0 snap-start rounded-2xl object-cover"
+                  src={url}
+                />
+              ))}
+            </div>
           ) : (
             <div className="mt-12 flex h-28 w-28 items-center justify-center rounded-[2rem] border border-white/45 bg-white/12 p-3 text-center text-xs font-extrabold uppercase leading-4 tracking-[0.16em] text-cream-50/86">
               No photo shared
@@ -68,7 +73,7 @@ export function InboundLikeDetail({
           </h1>
           <p className="mt-3 text-sm font-semibold text-cream-50/82">
             {userProfile?.city ?? 'City not shared'} ·{' '}
-            {isProfileCompleteForJared(userProfile) ? 'Complete profile' : 'Incomplete profile'}
+            {isProfileCompleteForOperator(userProfile) ? 'Complete profile' : 'Incomplete profile'}
           </p>
         </div>
         <div className="grid gap-3 p-5 text-sm leading-6 text-cream-50/86">
@@ -128,8 +133,7 @@ export function InboundLikeDetail({
           Decision controls
         </p>
         <p className="mt-3 text-sm leading-6 text-ink-600">
-          Match Back opens exactly one matched conversation through the backend contract. Messaging
-          stays a placeholder for Task 7.
+          Match Back opens a private conversation.
         </p>
         <div className="mt-5 grid gap-3">
           <button
@@ -157,8 +161,7 @@ export function InboundLikeDetail({
         <p className="mt-4 text-sm leading-6 text-ink-600">{decisionStatus}</p>
         {conversation ? (
           <p className="mt-2 text-sm leading-6 text-ink-600">
-            Conversation ready · latest message placeholder:{' '}
-            {latestMessage?.body ?? 'No messages yet.'}
+            {latestMessage ? `Latest message: ${latestMessage.body}` : 'No messages yet.'}
           </p>
         ) : null}
       </section>

@@ -1,37 +1,64 @@
-import { Link } from 'react-router-dom';
-import { getNormalDisplayName } from '../../lib/normalDisplay';
-import type { JaredProfile } from '../../types';
+import { Fragment, useState } from 'react';
+import { MapPin } from 'lucide-react';
+import { parseOperatorPrompts } from '../../data/discoveryProfiles';
+import type { DiscoveryProfile } from '../../types';
 
-type SwipeCardProps = {
-  profile: JaredProfile;
-  isPeek?: boolean;
-};
+export function SwipeCard({ profile }: { profile: DiscoveryProfile }) {
+  const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
+  const photos = profile.image_urls.filter((url) => url && !failedPhotos.includes(url));
+  const prompts = parseOperatorPrompts(profile);
 
-export function SwipeCard({ profile, isPeek = false }: SwipeCardProps) {
+  function portrait(url: string, index: number) {
+    return (
+      <img
+        className="profile-photo"
+        src={url}
+        draggable={false}
+        alt={`${profile.display_name}, photo ${index + 1} of ${photos.length}`}
+        onError={() => setFailedPhotos((previous) => [...previous, url])}
+      />
+    );
+  }
+
   return (
-    <article
-      className={`relative flex h-[32rem] flex-col justify-end overflow-hidden rounded-app border border-white/80 bg-merlot-900 shadow-card ${
-        isPeek ? 'scale-[0.94] opacity-60' : ''
-      }`}
-    >
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_15%,rgba(255,212,200,0.78),transparent_34%),linear-gradient(150deg,rgba(122,35,50,0.12),rgba(42,28,34,0.92))]" />
-      <div className="absolute left-7 top-7 h-32 w-32 rounded-full bg-blush-500/25 blur-3xl" />
-      <div className="absolute right-6 top-8 rounded-full border border-white/50 bg-white/18 px-3 py-1 text-xs font-extrabold uppercase tracking-[0.22em] text-cream-50 backdrop-blur">
-        {profile.location}
-      </div>
-      <div className="relative p-6 text-cream-50">
-        <h2 className="font-display text-5xl font-semibold leading-none tracking-[-0.05em]">
-          {getNormalDisplayName()}, {profile.age_label}
-        </h2>
-        {!isPeek ? (
-          <Link
-            className="mt-6 inline-flex text-sm font-extrabold text-cream-50 underline decoration-blush-100/70 underline-offset-4"
-            to={`/profile/${profile.id}`}
-          >
-            Read the profile
-          </Link>
-        ) : null}
-      </div>
+    <article className="profile-story">
+      <header className={photos.length ? 'profile-lead with-portrait' : 'profile-lead'}>
+        {photos[0] && portrait(photos[0], 0)}
+        <div className="profile-identity">
+          <h2 aria-label={`${profile.display_name}, ${profile.age_label}`}>
+            {profile.display_name}
+            <span>, {profile.age_label}</span>
+          </h2>
+          <p>
+            <MapPin size={16} aria-hidden="true" />
+            {profile.location}
+          </p>
+        </div>
+        {!photos.length && <p className="profile-bio">{profile.bio}</p>}
+      </header>
+      {((photos.length > 0 && profile.bio) || profile.tags.length > 0) && (
+        <section className="profile-facts">
+          {photos.length > 0 && profile.bio && <p className="profile-bio">{profile.bio}</p>}
+          {profile.tags.length > 0 && (
+            <ul aria-label="Interests">
+              {profile.tags.map((tag, index) => (
+                <li key={index}>{tag}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {Array.from({ length: Math.max(prompts.length, photos.length - 1) }, (_, index) => (
+        <Fragment key={index}>
+          {prompts[index] && (
+            <section className="profile-answer">
+              <h3>{prompts[index].prompt}</h3>
+              <p>{prompts[index].answer}</p>
+            </section>
+          )}
+          {photos[index + 1] && portrait(photos[index + 1], index + 1)}
+        </Fragment>
+      ))}
     </article>
   );
 }

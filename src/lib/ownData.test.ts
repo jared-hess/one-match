@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createOwnDeletionRequest,
-  fetchDeletionRequestsForJared,
+  fetchDeletionRequestsForOperator,
   fetchOwnDeletionRequests,
-  updateDeletionRequestForJared
+  updateDeletionRequestForOperator
 } from './deletionRequests';
 import { fetchOwnProfile } from './profiles';
 import { fetchOwnRelationships } from './relationships';
@@ -177,7 +177,7 @@ describe('own data access', () => {
       url: 'https://example.supabase.co'
     });
 
-    await fetchDeletionRequestsForJared();
+    await fetchDeletionRequestsForOperator();
 
     expect(from).toHaveBeenCalledWith('deletion_requests');
     expect(select).toHaveBeenCalledWith('*');
@@ -197,7 +197,7 @@ describe('own data access', () => {
       url: 'https://example.supabase.co'
     });
 
-    await updateDeletionRequestForJared('request-2', {
+    await updateDeletionRequestForOperator('request-2', {
       status: 'completed',
       notes: 'Handled in Supabase.'
     });

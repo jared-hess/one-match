@@ -4,26 +4,26 @@ import {
   isDemoModeEnabled
 } from './demoMode';
 import { getSupabase } from './supabase';
-import { fallbackJaredProfiles } from '../data/jaredProfiles';
+import { fallbackDiscoveryProfiles } from '../data/discoveryProfiles';
 import type {
   DemoAwareOptions,
-  JaredProfile,
-  JaredProfileInsert,
-  JaredProfileUpdate,
+  DiscoveryProfile,
+  DiscoveryProfileInsert,
+  DiscoveryProfileUpdate,
   MutationResult
 } from '../types';
 
-export type JaredProfileSortMove = 'up' | 'down';
+export type DiscoveryProfileSortMove = 'up' | 'down';
 
-export async function listActiveJaredProfiles(): Promise<JaredProfile[]> {
+export async function listActiveDiscoveryProfiles(): Promise<DiscoveryProfile[]> {
   const supabase = getSupabase();
 
   if (!supabase.available) {
-    return fallbackJaredProfiles;
+    return fallbackDiscoveryProfiles;
   }
 
   const { data, error } = await supabase.client
-    .from('jared_profiles')
+    .from('discovery_profiles')
     .select('*')
     .eq('active', true)
     .eq('archived', false)
@@ -33,16 +33,18 @@ export async function listActiveJaredProfiles(): Promise<JaredProfile[]> {
     throw error;
   }
 
-  return data?.length ? data : fallbackJaredProfiles;
+  return data ?? [];
 }
 
-export async function getVisibleJaredProfile(idOrSlug: string): Promise<JaredProfile | null> {
-  const profiles = await listActiveJaredProfiles();
+export async function getVisibleDiscoveryProfile(
+  idOrSlug: string
+): Promise<DiscoveryProfile | null> {
+  const profiles = await listActiveDiscoveryProfiles();
 
   return profiles.find((profile) => profile.id === idOrSlug || profile.slug === idOrSlug) ?? null;
 }
 
-export async function listAllJaredProfilesForJared(): Promise<JaredProfile[]> {
+export async function listAllDiscoveryProfilesForOperator(): Promise<DiscoveryProfile[]> {
   const supabase = getSupabase();
 
   if (!supabase.available) {
@@ -50,7 +52,7 @@ export async function listAllJaredProfilesForJared(): Promise<JaredProfile[]> {
   }
 
   const { data, error } = await supabase.client
-    .from('jared_profiles')
+    .from('discovery_profiles')
     .select('*')
     .order('sort_order', { ascending: true });
 
@@ -61,17 +63,17 @@ export async function listAllJaredProfilesForJared(): Promise<JaredProfile[]> {
   return data ?? [];
 }
 
-export async function getJaredProfileForJared(id: string): Promise<JaredProfile | null> {
+export async function getDiscoveryProfileForOperator(id: string): Promise<DiscoveryProfile | null> {
   const supabase = getSupabase();
 
   if (!supabase.available) {
     return (
-      fallbackJaredProfiles.find((profile) => profile.id === id || profile.slug === id) ?? null
+      fallbackDiscoveryProfiles.find((profile) => profile.id === id || profile.slug === id) ?? null
     );
   }
 
   const { data, error } = await supabase.client
-    .from('jared_profiles')
+    .from('discovery_profiles')
     .select('*')
     .eq('id', id)
     .maybeSingle();
@@ -83,12 +85,12 @@ export async function getJaredProfileForJared(id: string): Promise<JaredProfile 
   return data;
 }
 
-export async function createJaredProfile(
-  input: JaredProfileInsert,
+export async function createDiscoveryProfile(
+  input: DiscoveryProfileInsert,
   options?: DemoAwareOptions
-): Promise<MutationResult<JaredProfile>> {
+): Promise<MutationResult<DiscoveryProfile>> {
   if (isDemoModeEnabled(options)) {
-    return createDemoMutationResult<JaredProfile>(null);
+    return createDemoMutationResult<DiscoveryProfile>(null);
   }
 
   const supabase = getSupabase();
@@ -98,7 +100,7 @@ export async function createJaredProfile(
   }
 
   const { data, error } = await supabase.client
-    .from('jared_profiles')
+    .from('discovery_profiles')
     .insert(input)
     .select('*')
     .single();
@@ -106,13 +108,13 @@ export async function createJaredProfile(
   return { data, error, demoMode: false };
 }
 
-export async function updateJaredProfile(
+export async function updateDiscoveryProfile(
   id: string,
-  input: JaredProfileUpdate,
+  input: DiscoveryProfileUpdate,
   options?: DemoAwareOptions
-): Promise<MutationResult<JaredProfile>> {
+): Promise<MutationResult<DiscoveryProfile>> {
   if (isDemoModeEnabled(options)) {
-    return createDemoMutationResult<JaredProfile>(null);
+    return createDemoMutationResult<DiscoveryProfile>(null);
   }
 
   const supabase = getSupabase();
@@ -121,7 +123,7 @@ export async function updateJaredProfile(
     return createUnavailableMutationResult(supabase.reason);
   }
   const { data, error } = await supabase.client
-    .from('jared_profiles')
+    .from('discovery_profiles')
     .update(input)
     .eq('id', id)
     .select('*')
@@ -130,12 +132,12 @@ export async function updateJaredProfile(
   return { data, error, demoMode: false };
 }
 
-export async function archiveJaredProfile(
+export async function archiveDiscoveryProfile(
   id: string,
   options?: DemoAwareOptions
-): Promise<MutationResult<JaredProfile>> {
+): Promise<MutationResult<DiscoveryProfile>> {
   if (isDemoModeEnabled(options)) {
-    return createDemoMutationResult<JaredProfile>(null);
+    return createDemoMutationResult<DiscoveryProfile>(null);
   }
 
   const supabase = getSupabase();
@@ -144,7 +146,7 @@ export async function archiveJaredProfile(
     return createUnavailableMutationResult(supabase.reason);
   }
   const { data, error } = await supabase.client
-    .from('jared_profiles')
+    .from('discovery_profiles')
     .update({ active: false, archived: true })
     .eq('id', id)
     .select('*')
@@ -153,35 +155,35 @@ export async function archiveJaredProfile(
   return { data, error, demoMode: false };
 }
 
-export async function reorderJaredProfilePhotos(
-  profile: JaredProfile,
+export async function reorderDiscoveryProfilePhotos(
+  profile: DiscoveryProfile,
   fromIndex: number,
   toIndex: number,
   options?: DemoAwareOptions
-): Promise<MutationResult<JaredProfile>> {
+): Promise<MutationResult<DiscoveryProfile>> {
   const nextUrls = moveArrayItem(profile.image_urls, fromIndex, toIndex);
 
-  return updateJaredProfile(profile.id, { image_urls: nextUrls }, options);
+  return updateDiscoveryProfile(profile.id, { image_urls: nextUrls }, options);
 }
 
-export async function removeJaredProfilePhoto(
-  profile: JaredProfile,
+export async function removeDiscoveryProfilePhoto(
+  profile: DiscoveryProfile,
   imageUrl: string,
   options?: DemoAwareOptions
-): Promise<MutationResult<JaredProfile>> {
-  return updateJaredProfile(
+): Promise<MutationResult<DiscoveryProfile>> {
+  return updateDiscoveryProfile(
     profile.id,
     { image_urls: profile.image_urls.filter((url) => url !== imageUrl) },
     options
   );
 }
 
-export async function updateJaredProfileSortOrder(
-  profiles: JaredProfile[],
+export async function updateDiscoveryProfileSortOrder(
+  profiles: DiscoveryProfile[],
   profileId: string,
-  move: JaredProfileSortMove,
+  move: DiscoveryProfileSortMove,
   options?: DemoAwareOptions
-): Promise<MutationResult<JaredProfile>> {
+): Promise<MutationResult<DiscoveryProfile>> {
   const currentIndex = profiles.findIndex((profile) => profile.id === profileId);
   const targetIndex = move === 'up' ? currentIndex - 1 : currentIndex + 1;
 
@@ -194,8 +196,12 @@ export async function updateJaredProfileSortOrder(
   const previousSortOrder = profiles[currentIndex].sort_order;
   const targetSortOrder = profiles[targetIndex].sort_order;
 
-  await updateJaredProfile(profiles[targetIndex].id, { sort_order: previousSortOrder }, options);
-  return updateJaredProfile(movedProfile.id, { sort_order: targetSortOrder }, options);
+  await updateDiscoveryProfile(
+    profiles[targetIndex].id,
+    { sort_order: previousSortOrder },
+    options
+  );
+  return updateDiscoveryProfile(movedProfile.id, { sort_order: targetSortOrder }, options);
 }
 
 function moveArrayItem<T>(items: T[], fromIndex: number, toIndex: number): T[] {

@@ -90,7 +90,7 @@ export async function fetchOwnDeletionRequests(): Promise<DeletionRequest[]> {
   return data ?? [];
 }
 
-export async function fetchDeletionRequestsForJared(): Promise<DeletionRequest[]> {
+export async function fetchDeletionRequestsForOperator(): Promise<DeletionRequest[]> {
   const supabase = getSupabase();
 
   if (!supabase.available) {
@@ -109,7 +109,7 @@ export async function fetchDeletionRequestsForJared(): Promise<DeletionRequest[]
   return data ?? [];
 }
 
-export async function updateDeletionRequestForJared(
+export async function updateDeletionRequestForOperator(
   id: string,
   input: DeletionRequestUpdate,
   options?: DemoAwareOptions

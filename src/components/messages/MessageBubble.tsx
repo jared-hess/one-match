@@ -16,15 +16,13 @@ export function MessageBubble({ message, own, senderLabel }: MessageBubbleProps)
   return (
     <article className={`flex ${own ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[82%] rounded-[1.75rem] px-4 py-3 shadow-card ${
+        className={`max-w-[82%] break-words rounded-2xl px-4 py-2.5 ${
           own
             ? 'rounded-br-md bg-blush-500 text-cream-50'
-            : 'rounded-bl-md border border-blush-100 bg-cream-50/90 text-ink-900'
+            : 'rounded-bl-md border border-blush-100 bg-white text-ink-900'
         }`}
       >
-        <p
-          className={`text-[0.65rem] font-extrabold uppercase tracking-[0.18em] ${own ? 'text-cream-50/80' : 'text-blush-600'}`}
-        >
+        <p className={`text-[0.65rem] font-bold ${own ? 'text-cream-50/80' : 'text-blush-600'}`}>
           {senderLabel}
         </p>
         <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{message.body}</p>

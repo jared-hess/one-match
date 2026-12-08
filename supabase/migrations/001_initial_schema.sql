@@ -8,7 +8,7 @@ create table if not exists public.profiles (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null unique references auth.users(id) on delete cascade,
   email text,
-  role text not null default 'user' check (role in ('user', 'jared')),
+  role text not null default 'user' check (role in ('user', 'operator')),
   display_name text,
   city text,
   bio text,
@@ -22,7 +22,7 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists public.jared_profiles (
+create table if not exists public.discovery_profiles (
   id uuid primary key default gen_random_uuid(),
   slug text not null unique,
   internal_label text not null,
@@ -39,31 +39,31 @@ create table if not exists public.jared_profiles (
   archived boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint jared_profiles_not_active_when_archived check (not archived or active = false)
+  constraint discovery_profiles_not_active_when_archived check (not archived or active = false)
 );
 
 create table if not exists public.swipes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  jared_profile_id uuid not null references public.jared_profiles(id) on delete restrict,
+  discovery_profile_id uuid not null references public.discovery_profiles(id) on delete restrict,
   direction text not null check (direction in ('left', 'right', 'super')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (user_id, jared_profile_id)
+  unique (user_id, discovery_profile_id)
 );
 
 create table if not exists public.relationships (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  jared_user_id uuid not null references auth.users(id) on delete cascade,
+  operator_user_id uuid not null references auth.users(id) on delete cascade,
   status text not null default 'pending' check (status in ('pending', 'matched', 'passed', 'unmatched', 'archived')),
-  first_liked_profile_id uuid references public.jared_profiles(id) on delete set null,
-  latest_liked_profile_id uuid references public.jared_profiles(id) on delete set null,
+  first_liked_profile_id uuid references public.discovery_profiles(id) on delete set null,
+  latest_liked_profile_id uuid references public.discovery_profiles(id) on delete set null,
   decided_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (user_id, jared_user_id),
-  constraint relationships_no_self_match check (user_id <> jared_user_id),
+  unique (user_id, operator_user_id),
+  constraint relationships_no_self_match check (user_id <> operator_user_id),
   constraint relationships_decided_timestamp check (status = 'pending' or decided_at is not null)
 );
 
@@ -71,11 +71,11 @@ create table if not exists public.conversations (
   id uuid primary key default gen_random_uuid(),
   relationship_id uuid not null unique references public.relationships(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
-  jared_user_id uuid not null references auth.users(id) on delete cascade,
+  operator_user_id uuid not null references auth.users(id) on delete cascade,
   status text not null default 'open' check (status in ('open', 'archived')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint conversations_no_self_chat check (user_id <> jared_user_id)
+  constraint conversations_no_self_chat check (user_id <> operator_user_id)
 );
 
 create table if not exists public.messages (
@@ -87,7 +87,7 @@ create table if not exists public.messages (
   created_at timestamptz not null default now()
 );
 
-create table if not exists public.jared_notes (
+create table if not exists public.operator_notes (
   id uuid primary key default gen_random_uuid(),
   relationship_id uuid not null references public.relationships(id) on delete cascade,
   author_user_id uuid not null references auth.users(id) on delete cascade,
@@ -115,19 +115,19 @@ create table if not exists public.deletion_requests (
 
 create index if not exists profiles_user_id_idx on public.profiles(user_id);
 create index if not exists profiles_role_idx on public.profiles(role);
-create index if not exists jared_profiles_active_sort_idx on public.jared_profiles(active, archived, sort_order);
-create index if not exists jared_profiles_demo_eligible_idx on public.jared_profiles(demo_eligible);
+create index if not exists discovery_profiles_active_sort_idx on public.discovery_profiles(active, archived, sort_order);
+create index if not exists discovery_profiles_demo_eligible_idx on public.discovery_profiles(demo_eligible);
 create index if not exists swipes_user_id_idx on public.swipes(user_id);
-create index if not exists swipes_jared_profile_id_idx on public.swipes(jared_profile_id);
+create index if not exists swipes_discovery_profile_id_idx on public.swipes(discovery_profile_id);
 create index if not exists swipes_direction_idx on public.swipes(direction);
 create index if not exists relationships_user_status_idx on public.relationships(user_id, status);
-create index if not exists relationships_jared_status_idx on public.relationships(jared_user_id, status);
+create index if not exists relationships_operator_status_idx on public.relationships(operator_user_id, status);
 create index if not exists relationships_latest_liked_profile_idx on public.relationships(latest_liked_profile_id);
 create index if not exists conversations_user_status_idx on public.conversations(user_id, status);
-create index if not exists conversations_jared_status_idx on public.conversations(jared_user_id, status);
+create index if not exists conversations_operator_status_idx on public.conversations(operator_user_id, status);
 create index if not exists messages_conversation_created_idx on public.messages(conversation_id, created_at);
 create index if not exists messages_sender_idx on public.messages(sender_id);
-create index if not exists jared_notes_author_idx on public.jared_notes(author_user_id);
+create index if not exists operator_notes_author_idx on public.operator_notes(author_user_id);
 create index if not exists deletion_requests_user_status_idx on public.deletion_requests(user_id, status);
 create index if not exists deletion_requests_status_idx on public.deletion_requests(status);
 
@@ -146,8 +146,8 @@ drop trigger if exists set_profiles_updated_at on public.profiles;
 create trigger set_profiles_updated_at before update on public.profiles
 for each row execute function public.set_updated_at();
 
-drop trigger if exists set_jared_profiles_updated_at on public.jared_profiles;
-create trigger set_jared_profiles_updated_at before update on public.jared_profiles
+drop trigger if exists set_discovery_profiles_updated_at on public.discovery_profiles;
+create trigger set_discovery_profiles_updated_at before update on public.discovery_profiles
 for each row execute function public.set_updated_at();
 
 drop trigger if exists set_swipes_updated_at on public.swipes;
@@ -162,15 +162,15 @@ drop trigger if exists set_conversations_updated_at on public.conversations;
 create trigger set_conversations_updated_at before update on public.conversations
 for each row execute function public.set_updated_at();
 
-drop trigger if exists set_jared_notes_updated_at on public.jared_notes;
-create trigger set_jared_notes_updated_at before update on public.jared_notes
+drop trigger if exists set_operator_notes_updated_at on public.operator_notes;
+create trigger set_operator_notes_updated_at before update on public.operator_notes
 for each row execute function public.set_updated_at();
 
 drop trigger if exists set_deletion_requests_updated_at on public.deletion_requests;
 create trigger set_deletion_requests_updated_at before update on public.deletion_requests
 for each row execute function public.set_updated_at();
 
-create or replace function public.is_jared()
+create or replace function public.is_operator()
 returns boolean
 language sql
 stable
@@ -181,11 +181,11 @@ as $$
     select 1
     from public.profiles p
     where p.user_id = auth.uid()
-      and p.role = 'jared'
+      and p.role = 'operator'
   );
 $$;
 
-create or replace function public.current_jared_user_id()
+create or replace function public.current_operator_user_id()
 returns uuid
 language sql
 stable
@@ -194,7 +194,7 @@ set search_path = public
 as $$
   select p.user_id
   from public.profiles p
-  where p.role = 'jared'
+  where p.role = 'operator'
   order by p.created_at asc
   limit 1;
 $$;
@@ -213,12 +213,12 @@ as $$
     where c.id = p_conversation_id
       and c.status = 'open'
       and r.status = 'matched'
-      and auth.uid() in (c.user_id, c.jared_user_id)
+      and auth.uid() in (c.user_id, c.operator_user_id)
   );
 $$;
 
 create or replace function public.record_swipe(
-  p_jared_profile_id uuid,
+  p_discovery_profile_id uuid,
   p_direction text
 )
 returns public.swipes
@@ -228,7 +228,7 @@ set search_path = public
 as $$
 declare
   v_user_id uuid := auth.uid();
-  v_jared_user_id uuid;
+  v_operator_user_id uuid;
   v_swipe public.swipes;
 begin
   if v_user_id is null then
@@ -239,41 +239,41 @@ begin
     raise exception 'Invalid swipe direction';
   end if;
 
-  if public.is_jared() then
+  if public.is_operator() then
     raise exception 'Jared accounts cannot record normal-user swipes';
   end if;
 
   if not exists (
-    select 1 from public.jared_profiles jp
-    where jp.id = p_jared_profile_id
+    select 1 from public.discovery_profiles jp
+    where jp.id = p_discovery_profile_id
       and jp.active = true
       and jp.archived = false
   ) then
     raise exception 'Jared profile is unavailable';
   end if;
 
-  insert into public.swipes (user_id, jared_profile_id, direction)
-  values (v_user_id, p_jared_profile_id, p_direction)
-  on conflict (user_id, jared_profile_id) do update
+  insert into public.swipes (user_id, discovery_profile_id, direction)
+  values (v_user_id, p_discovery_profile_id, p_direction)
+  on conflict (user_id, discovery_profile_id) do update
     set direction = excluded.direction,
         updated_at = now()
   returning * into v_swipe;
 
   if p_direction in ('right', 'super') then
-    select public.current_jared_user_id() into v_jared_user_id;
-    if v_jared_user_id is null then
+    select public.current_operator_user_id() into v_operator_user_id;
+    if v_operator_user_id is null then
       raise exception 'Jared auth profile must be bootstrapped before matching';
     end if;
 
     insert into public.relationships (
       user_id,
-      jared_user_id,
+      operator_user_id,
       status,
       first_liked_profile_id,
       latest_liked_profile_id
     )
-    values (v_user_id, v_jared_user_id, 'pending', p_jared_profile_id, p_jared_profile_id)
-    on conflict (user_id, jared_user_id) do update
+    values (v_user_id, v_operator_user_id, 'pending', p_discovery_profile_id, p_discovery_profile_id)
+    on conflict (user_id, operator_user_id) do update
       set latest_liked_profile_id = excluded.latest_liked_profile_id,
           updated_at = now()
       where public.relationships.status in ('pending', 'passed');
@@ -303,7 +303,7 @@ begin
     raise exception 'Relationship not found';
   end if;
 
-  if auth.uid() not in (v_relationship.user_id, v_relationship.jared_user_id) then
+  if auth.uid() not in (v_relationship.user_id, v_relationship.operator_user_id) then
     raise exception 'Conversation access denied';
   end if;
 
@@ -311,8 +311,8 @@ begin
     raise exception 'Conversation requires a matched relationship';
   end if;
 
-  insert into public.conversations (relationship_id, user_id, jared_user_id, status)
-  values (v_relationship.id, v_relationship.user_id, v_relationship.jared_user_id, 'open')
+  insert into public.conversations (relationship_id, user_id, operator_user_id, status)
+  values (v_relationship.id, v_relationship.user_id, v_relationship.operator_user_id, 'open')
   on conflict (relationship_id) do update
     set status = 'open',
         updated_at = now()
@@ -322,7 +322,7 @@ begin
 end;
 $$;
 
-create or replace function public.jared_decide_relationship(
+create or replace function public.operator_decide_relationship(
   p_relationship_id uuid,
   p_status text
 )
@@ -334,7 +334,7 @@ as $$
 declare
   v_relationship public.relationships;
 begin
-  if not public.is_jared() then
+  if not public.is_operator() then
     raise exception 'Only Jared can decide relationships';
   end if;
 
@@ -344,11 +344,11 @@ begin
 
   update public.relationships
   set status = p_status,
-      jared_user_id = auth.uid(),
+      operator_user_id = auth.uid(),
       decided_at = now(),
       updated_at = now()
   where id = p_relationship_id
-    and jared_user_id = auth.uid()
+    and operator_user_id = auth.uid()
   returning * into v_relationship;
 
   if v_relationship.id is null then
@@ -385,17 +385,17 @@ end;
 $$;
 
 alter table public.profiles enable row level security;
-alter table public.jared_profiles enable row level security;
+alter table public.discovery_profiles enable row level security;
 alter table public.swipes enable row level security;
 alter table public.relationships enable row level security;
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
-alter table public.jared_notes enable row level security;
+alter table public.operator_notes enable row level security;
 alter table public.deletion_requests enable row level security;
 
-drop policy if exists "profiles_select_own_or_jared" on public.profiles;
-create policy "profiles_select_own_or_jared" on public.profiles
-for select using (user_id = auth.uid() or public.is_jared());
+drop policy if exists "profiles_select_own_or_operator" on public.profiles;
+create policy "profiles_select_own_or_operator" on public.profiles
+for select using (user_id = auth.uid() or public.is_operator());
 
 drop policy if exists "profiles_insert_own_user" on public.profiles;
 create policy "profiles_insert_own_user" on public.profiles
@@ -406,48 +406,48 @@ create policy "profiles_update_own_user_fields" on public.profiles
 for update using (user_id = auth.uid() and role = 'user')
 with check (user_id = auth.uid() and role = 'user');
 
-drop policy if exists "profiles_jared_update_all" on public.profiles;
-create policy "profiles_jared_update_all" on public.profiles
-for update using (public.is_jared()) with check (public.is_jared());
+drop policy if exists "profiles_operator_update_all" on public.profiles;
+create policy "profiles_operator_update_all" on public.profiles
+for update using (public.is_operator()) with check (public.is_operator());
 
-drop policy if exists "jared_profiles_select_active" on public.jared_profiles;
-create policy "jared_profiles_select_active" on public.jared_profiles
-for select using ((active = true and archived = false) or public.is_jared());
+drop policy if exists "discovery_profiles_select_active" on public.discovery_profiles;
+create policy "discovery_profiles_select_active" on public.discovery_profiles
+for select using ((active = true and archived = false) or public.is_operator());
 
-drop policy if exists "jared_profiles_jared_insert" on public.jared_profiles;
-create policy "jared_profiles_jared_insert" on public.jared_profiles
-for insert with check (public.is_jared());
+drop policy if exists "discovery_profiles_operator_insert" on public.discovery_profiles;
+create policy "discovery_profiles_operator_insert" on public.discovery_profiles
+for insert with check (public.is_operator());
 
-drop policy if exists "jared_profiles_jared_update" on public.jared_profiles;
-create policy "jared_profiles_jared_update" on public.jared_profiles
-for update using (public.is_jared()) with check (public.is_jared());
+drop policy if exists "discovery_profiles_operator_update" on public.discovery_profiles;
+create policy "discovery_profiles_operator_update" on public.discovery_profiles
+for update using (public.is_operator()) with check (public.is_operator());
 
-drop policy if exists "jared_profiles_jared_delete" on public.jared_profiles;
-create policy "jared_profiles_jared_delete" on public.jared_profiles
-for delete using (public.is_jared());
+drop policy if exists "discovery_profiles_operator_delete" on public.discovery_profiles;
+create policy "discovery_profiles_operator_delete" on public.discovery_profiles
+for delete using (public.is_operator());
 
-drop policy if exists "swipes_select_own_or_jared" on public.swipes;
-create policy "swipes_select_own_or_jared" on public.swipes
-for select using (user_id = auth.uid() or public.is_jared());
+drop policy if exists "swipes_select_own_or_operator" on public.swipes;
+create policy "swipes_select_own_or_operator" on public.swipes
+for select using (user_id = auth.uid() or public.is_operator());
 
 drop policy if exists "swipes_insert_own" on public.swipes;
 create policy "swipes_insert_own" on public.swipes
-for insert with check (user_id = auth.uid() and not public.is_jared());
+for insert with check (user_id = auth.uid() and not public.is_operator());
 
-drop policy if exists "relationships_select_participant_or_jared" on public.relationships;
-create policy "relationships_select_participant_or_jared" on public.relationships
-for select using (auth.uid() in (user_id, jared_user_id) or public.is_jared());
+drop policy if exists "relationships_select_participant_or_operator" on public.relationships;
+create policy "relationships_select_participant_or_operator" on public.relationships
+for select using (auth.uid() in (user_id, operator_user_id) or public.is_operator());
 
 drop policy if exists "relationships_insert_pending_own" on public.relationships;
 create policy "relationships_insert_pending_own" on public.relationships
 for insert with check (
   user_id = auth.uid()
   and status = 'pending'
-  and jared_user_id = public.current_jared_user_id()
+  and operator_user_id = public.current_operator_user_id()
   and first_liked_profile_id is not null
   and latest_liked_profile_id is not null
   and decided_at is null
-  and not public.is_jared()
+  and not public.is_operator()
 );
 
 drop policy if exists "relationships_update_pending_context_own" on public.relationships;
@@ -457,34 +457,34 @@ with check (
   user_id = auth.uid()
   and status = 'pending'
   and decided_at is null
-  and not public.is_jared()
+  and not public.is_operator()
 );
 
-drop policy if exists "relationships_jared_update" on public.relationships;
-create policy "relationships_jared_update" on public.relationships
-for update using (public.is_jared()) with check (public.is_jared());
+drop policy if exists "relationships_operator_update" on public.relationships;
+create policy "relationships_operator_update" on public.relationships
+for update using (public.is_operator()) with check (public.is_operator());
 
 drop policy if exists "conversations_select_matched_participants" on public.conversations;
 create policy "conversations_select_matched_participants" on public.conversations
-for select using (public.can_access_conversation(id) or public.is_jared());
+for select using (public.can_access_conversation(id) or public.is_operator());
 
 drop policy if exists "conversations_insert_matched_participants" on public.conversations;
 create policy "conversations_insert_matched_participants" on public.conversations
 for insert with check (
-  auth.uid() in (user_id, jared_user_id)
+  auth.uid() in (user_id, operator_user_id)
   and exists (
     select 1 from public.relationships r
     where r.id = relationship_id
       and r.status = 'matched'
       and r.user_id = conversations.user_id
-      and r.jared_user_id = conversations.jared_user_id
+      and r.operator_user_id = conversations.operator_user_id
   )
 );
 
 drop policy if exists "conversations_update_participants" on public.conversations;
 create policy "conversations_update_participants" on public.conversations
-for update using (auth.uid() in (user_id, jared_user_id) or public.is_jared())
-with check (auth.uid() in (user_id, jared_user_id) or public.is_jared());
+for update using (auth.uid() in (user_id, operator_user_id) or public.is_operator())
+with check (auth.uid() in (user_id, operator_user_id) or public.is_operator());
 
 drop policy if exists "messages_select_open_participants" on public.messages;
 create policy "messages_select_open_participants" on public.messages
@@ -502,37 +502,37 @@ create policy "messages_update_read_receipts" on public.messages
 for update using (public.can_access_conversation(conversation_id))
 with check (public.can_access_conversation(conversation_id));
 
-drop policy if exists "jared_notes_select_jared" on public.jared_notes;
-create policy "jared_notes_select_jared" on public.jared_notes
-for select using (public.is_jared());
+drop policy if exists "operator_notes_select_operator" on public.operator_notes;
+create policy "operator_notes_select_operator" on public.operator_notes
+for select using (public.is_operator());
 
-drop policy if exists "jared_notes_insert_jared" on public.jared_notes;
-create policy "jared_notes_insert_jared" on public.jared_notes
-for insert with check (public.is_jared() and author_user_id = auth.uid());
+drop policy if exists "operator_notes_insert_operator" on public.operator_notes;
+create policy "operator_notes_insert_operator" on public.operator_notes
+for insert with check (public.is_operator() and author_user_id = auth.uid());
 
-drop policy if exists "jared_notes_update_jared" on public.jared_notes;
-create policy "jared_notes_update_jared" on public.jared_notes
-for update using (public.is_jared()) with check (public.is_jared());
+drop policy if exists "operator_notes_update_operator" on public.operator_notes;
+create policy "operator_notes_update_operator" on public.operator_notes
+for update using (public.is_operator()) with check (public.is_operator());
 
-drop policy if exists "jared_notes_delete_jared" on public.jared_notes;
-create policy "jared_notes_delete_jared" on public.jared_notes
-for delete using (public.is_jared());
+drop policy if exists "operator_notes_delete_operator" on public.operator_notes;
+create policy "operator_notes_delete_operator" on public.operator_notes
+for delete using (public.is_operator());
 
-drop policy if exists "deletion_requests_select_own_or_jared" on public.deletion_requests;
-create policy "deletion_requests_select_own_or_jared" on public.deletion_requests
-for select using (user_id = auth.uid() or public.is_jared());
+drop policy if exists "deletion_requests_select_own_or_operator" on public.deletion_requests;
+create policy "deletion_requests_select_own_or_operator" on public.deletion_requests
+for select using (user_id = auth.uid() or public.is_operator());
 
 drop policy if exists "deletion_requests_insert_own" on public.deletion_requests;
 create policy "deletion_requests_insert_own" on public.deletion_requests
 for insert with check (user_id = auth.uid());
 
-drop policy if exists "deletion_requests_jared_update" on public.deletion_requests;
-create policy "deletion_requests_jared_update" on public.deletion_requests
-for update using (public.is_jared()) with check (public.is_jared());
+drop policy if exists "deletion_requests_operator_update" on public.deletion_requests;
+create policy "deletion_requests_operator_update" on public.deletion_requests
+for update using (public.is_operator()) with check (public.is_operator());
 
-grant execute on function public.is_jared() to authenticated;
-grant execute on function public.current_jared_user_id() to authenticated;
+grant execute on function public.is_operator() to authenticated;
+grant execute on function public.current_operator_user_id() to authenticated;
 grant execute on function public.record_swipe(uuid, text) to authenticated;
-grant execute on function public.jared_decide_relationship(uuid, text) to authenticated;
+grant execute on function public.operator_decide_relationship(uuid, text) to authenticated;
 grant execute on function public.ensure_conversation_for_match(uuid) to authenticated;
 grant execute on function public.request_deletion() to authenticated;

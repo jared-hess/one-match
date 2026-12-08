@@ -36,12 +36,9 @@ export function ChatThread({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-app border border-blush-100 bg-cream-50/80 p-5">
-        <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-blush-600">
-          You and Jared matched
-        </p>
-        <h2 className="mt-2 font-display text-3xl font-semibold leading-none tracking-[-0.04em] text-merlot-900">
-          Start the conversation
+      <div className="border-b border-blush-100 pb-4">
+        <h2 className="font-display text-2xl font-semibold leading-none tracking-[-0.04em] text-merlot-900">
+          {otherName === 'Matched user' ? 'Jared' : otherName}
         </h2>
         <div className="mt-3 flex items-center justify-between gap-3 text-sm leading-6 text-ink-600">
           <p>{statusText}</p>
@@ -54,7 +51,7 @@ export function ChatThread({
           </button>
         </div>
       </div>
-      <div className="min-h-80 space-y-3 rounded-app border border-white/80 bg-white/70 p-4 shadow-card backdrop-blur-xl">
+      <div className="min-h-48 space-y-3 py-2">
         {messages.length ? (
           messages.map((message) => {
             const own = message.sender_id === currentUserId;
@@ -70,20 +67,12 @@ export function ChatThread({
         ) : (
           <div className="rounded-3xl border border-blush-100 bg-cream-50/80 p-5 text-sm leading-6 text-ink-600">
             <p className="font-bold text-ink-900">Start the conversation</p>
-            <p className="mt-2">
-              No messages yet. Pending, passed, unmatched, and archived relationships stay
-              read-only.
-            </p>
           </div>
         )}
       </div>
       <MessageInput
         disabled={!canSend}
-        helperText={
-          canSend
-            ? 'Send a message only inside this matched, open Jared conversation.'
-            : disabledReason
-        }
+        helperText={canSend ? '' : disabledReason}
         onSend={onSend}
       />
     </div>

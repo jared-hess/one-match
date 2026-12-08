@@ -4,12 +4,13 @@ import {
   isDemoModeEnabled
 } from './demoMode';
 import { getSupabase } from './supabase';
+import { resolveMemberPhotos } from './memberPhotos';
 import type {
   Conversation,
   DemoAwareOptions,
   InboundRelationshipContext,
-  JaredNote,
-  JaredProfile,
+  OperatorNote,
+  DiscoveryProfile,
   Message,
   MutationResult,
   Profile,
@@ -46,7 +47,7 @@ export async function fetchOwnRelationships(): Promise<Relationship[]> {
   return data ?? [];
 }
 
-export async function fetchJaredRelationships(
+export async function fetchOperatorRelationships(
   status?: RelationshipStatus
 ): Promise<Relationship[]> {
   const supabase = getSupabase();
@@ -106,10 +107,10 @@ async function fetchProfilesByUserIds(userIds: string[]): Promise<Profile[]> {
     throw error;
   }
 
-  return data ?? [];
+  return resolveMemberPhotos(supabase.client, data ?? []);
 }
 
-async function fetchJaredProfilesByIds(profileIds: string[]): Promise<JaredProfile[]> {
+async function fetchDiscoveryProfilesByIds(profileIds: string[]): Promise<DiscoveryProfile[]> {
   if (!profileIds.length) {
     return [];
   }
@@ -121,7 +122,7 @@ async function fetchJaredProfilesByIds(profileIds: string[]): Promise<JaredProfi
   }
 
   const { data, error } = await supabase.client
-    .from('jared_profiles')
+    .from('discovery_profiles')
     .select('*')
     .in('id', profileIds);
 
@@ -156,7 +157,7 @@ async function fetchReviewSwipesForUsers(userIds: string[]): Promise<Swipe[]> {
   return data ?? [];
 }
 
-async function fetchNotesForRelationships(relationshipIds: string[]): Promise<JaredNote[]> {
+async function fetchNotesForRelationships(relationshipIds: string[]): Promise<OperatorNote[]> {
   if (!relationshipIds.length) {
     return [];
   }
@@ -168,7 +169,7 @@ async function fetchNotesForRelationships(relationshipIds: string[]): Promise<Ja
   }
 
   const { data, error } = await supabase.client
-    .from('jared_notes')
+    .from('operator_notes')
     .select('*')
     .in('relationship_id', relationshipIds)
     .order('created_at', { ascending: false });
@@ -230,14 +231,14 @@ async function fetchLatestMessagesForConversations(conversationIds: string[]): P
   return data ?? [];
 }
 
-export function isProfileCompleteForJared(profile: Profile | null): boolean {
+export function isProfileCompleteForOperator(profile: Profile | null): boolean {
   return Boolean(profile?.display_name?.trim() && profile.city?.trim() && profile.age_confirmed);
 }
 
-export async function fetchJaredInboundContexts(
+export async function fetchOperatorInboundContexts(
   status?: RelationshipStatus
 ): Promise<InboundRelationshipContext[]> {
-  const relationships = await fetchJaredRelationships(status);
+  const relationships = await fetchOperatorRelationships(status);
   const relationshipIds = relationships.map((relationship) => relationship.id);
   const userIds = uniqueValues(relationships.map((relationship) => relationship.user_id));
   const directProfileIds = uniqueValues(
@@ -255,17 +256,17 @@ export async function fetchJaredInboundContexts(
   ]);
   const allReviewProfileIds = uniqueValues([
     ...directProfileIds,
-    ...swipes.map((swipe) => swipe.jared_profile_id)
+    ...swipes.map((swipe) => swipe.discovery_profile_id)
   ]);
-  const jaredProfiles = await fetchJaredProfilesByIds(allReviewProfileIds);
+  const discoveryProfiles = await fetchDiscoveryProfilesByIds(allReviewProfileIds);
   const latestMessages = await fetchLatestMessagesForConversations(
     conversations.map((conversation) => conversation.id)
   );
 
   const profilesByUserId = new Map(profiles.map((profile) => [profile.user_id, profile]));
-  const jaredProfileById = byId(jaredProfiles);
+  const discoveryProfileById = byId(discoveryProfiles);
   const swipesByUserId = new Map<string, Swipe[]>();
-  const notesByRelationshipId = new Map<string, JaredNote[]>();
+  const notesByRelationshipId = new Map<string, OperatorNote[]>();
   const conversationByRelationshipId = new Map(
     conversations.map((conversation) => [conversation.relationship_id, conversation])
   );
@@ -292,11 +293,11 @@ export async function fetchJaredInboundContexts(
     const userSwipes = swipesByUserId.get(relationship.user_id) ?? [];
     const likedProfileIds = uniqueValues([
       relationship.first_liked_profile_id,
-      ...userSwipes.filter(isLikedSwipe).map((swipe) => swipe.jared_profile_id),
+      ...userSwipes.filter(isLikedSwipe).map((swipe) => swipe.discovery_profile_id),
       relationship.latest_liked_profile_id
     ]);
     const passedProfileIds = uniqueValues(
-      userSwipes.filter(isPassedSwipe).map((swipe) => swipe.jared_profile_id)
+      userSwipes.filter(isPassedSwipe).map((swipe) => swipe.discovery_profile_id)
     );
     const conversation = conversationByRelationshipId.get(relationship.id) ?? null;
 
@@ -304,18 +305,18 @@ export async function fetchJaredInboundContexts(
       relationship,
       userProfile: profilesByUserId.get(relationship.user_id) ?? null,
       likedProfiles: likedProfileIds.flatMap((profileId) => {
-        const profile = jaredProfileById.get(profileId);
+        const profile = discoveryProfileById.get(profileId);
         return profile ? [profile] : [];
       }),
       passedProfiles: passedProfileIds.flatMap((profileId) => {
-        const profile = jaredProfileById.get(profileId);
+        const profile = discoveryProfileById.get(profileId);
         return profile ? [profile] : [];
       }),
       firstLikedProfile: relationship.first_liked_profile_id
-        ? (jaredProfileById.get(relationship.first_liked_profile_id) ?? null)
+        ? (discoveryProfileById.get(relationship.first_liked_profile_id) ?? null)
         : null,
       latestLikedProfile: relationship.latest_liked_profile_id
-        ? (jaredProfileById.get(relationship.latest_liked_profile_id) ?? null)
+        ? (discoveryProfileById.get(relationship.latest_liked_profile_id) ?? null)
         : null,
       notes: notesByRelationshipId.get(relationship.id) ?? [],
       conversation,
@@ -326,10 +327,10 @@ export async function fetchJaredInboundContexts(
   });
 }
 
-export async function fetchJaredInboundContext(
+export async function fetchOperatorInboundContext(
   id: string
 ): Promise<InboundRelationshipContext | null> {
-  const contexts = await fetchJaredInboundContexts();
+  const contexts = await fetchOperatorInboundContexts();
 
   return contexts.find((context) => context.relationship.id === id) ?? null;
 }
@@ -349,7 +350,7 @@ export async function decideRelationship(
     return createUnavailableMutationResult(supabase.reason);
   }
 
-  const { data, error } = await supabase.client.rpc('jared_decide_relationship', {
+  const { data, error } = await supabase.client.rpc('operator_decide_relationship', {
     p_relationship_id: relationshipId,
     p_status: status
   });
@@ -394,13 +395,13 @@ export async function matchRelationshipBack(
   };
 }
 
-export async function addJaredNote(
+export async function addOperatorNote(
   relationshipId: string,
   note: string,
   options?: DemoAwareOptions
-): Promise<MutationResult<JaredNote>> {
+): Promise<MutationResult<OperatorNote>> {
   if (isDemoModeEnabled(options)) {
-    return createDemoMutationResult<JaredNote>(null);
+    return createDemoMutationResult<OperatorNote>(null);
   }
 
   const supabase = getSupabase();
@@ -423,7 +424,7 @@ export async function addJaredNote(
   }
 
   const { data, error } = await supabase.client
-    .from('jared_notes')
+    .from('operator_notes')
     .insert({ relationship_id: relationshipId, author_user_id: authorUserId, note: trimmedNote })
     .select('*')
     .single();

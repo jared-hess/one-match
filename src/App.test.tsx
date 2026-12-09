@@ -451,9 +451,7 @@ describe('App', () => {
         currentUserId="user-id"
         disabledReason="Messaging opens only after You and Jared matched."
         messages={[]}
-        onRefresh={() => undefined}
         onSend={async () => undefined}
-        statusText="Messaging opens only after You and Jared matched."
       />
     );
 
@@ -511,9 +509,7 @@ describe('App', () => {
             body: 'Hi Ari'
           })
         ]}
-        onRefresh={() => undefined}
         onSend={async () => undefined}
-        statusText="Live updates are on for this conversation."
       />
     );
 

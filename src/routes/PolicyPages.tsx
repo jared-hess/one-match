@@ -53,6 +53,14 @@ export function PrivacyPage() {
         DateJared does not sell personal data or use it for targeted advertising. We may disclose
         information when required by law or to address a safety threat.
       </p>
+      <h2>Android notifications</h2>
+      <p>
+        If you turn on alerts, we associate your device’s notification token with your account and
+        use Google Firebase Cloud Messaging to deliver message and match notifications. These
+        contain account and conversation identifiers so a tap opens the right chat. Message text and
+        names are omitted from alerts. You can turn them off in Settings. Signing out removes this
+        device from your account’s notification list.
+      </p>
       <h2>Location and security</h2>
       <p>
         We ask for your general city only. The app does not request device location. Connections to

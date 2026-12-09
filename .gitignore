@@ -34,3 +34,5 @@ supabase/.temp/
 supabase/.env
 
 .sisyphus/
+.secrets/
+*-firebase-adminsdk-*.json

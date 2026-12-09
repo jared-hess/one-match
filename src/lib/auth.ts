@@ -1,5 +1,6 @@
 import type { Session, User } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
+import { androidPush, disablePush } from './androidPush';
 import { getAuthCallbackUrl, getSupabase } from './supabase';
 import { fetchOwnProfile } from './profiles';
 import type { Profile } from '../types';
@@ -90,6 +91,10 @@ export async function signOut(): Promise<void> {
     return;
   }
 
+  if (androidPush) {
+    const user = await getCurrentUser();
+    if (user) await disablePush(user.id);
+  }
   const { error } = await supabase.client.auth.signOut();
 
   if (error) {

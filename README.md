@@ -15,6 +15,14 @@ This repository contains a React, Supabase, and Capacitor matching app MVP.
 
 ## Google Play release
 
+### Android message and match notifications
+
+Add Firebase to the staging Google Cloud project and register the Android app as `com.onematch.datejared`. Save the Android client configuration as `android/app/google-services.json`. Enable the Firebase Cloud Messaging API and give a dedicated service account the Firebase Cloud Messaging API Admin role. Store its credential outside version control and set `FCM_SERVICE_ACCOUNT_PATH` in `.env.staging` to that file. `npm run deploy:staging` provisions the sender, its hosted secrets and the scheduled delivery job. Sync the resulting web build into Android and assemble the APK with the same client configuration present.
+
+Members and operators can enable alerts in Messages or Settings. Verify delivery with two accounts by backgrounding the recipient, sending a message, and tapping the notification. Check a new match, sign-out, and switching accounts on the same installation. In the foreground, incoming messages, read receipts and new conversations update automatically. [Firebase Android setup](https://firebase.google.com/docs/cloud-messaging/android/get-started)
+
+### Store listing
+
 Use stable, public HTTPS URLs on the released site for the privacy policy, account deletion page and child safety standards. Verify that all three open when signed out. Configure the support mailbox shown on the policy pages, test delivery and replies, and designate a person to handle privacy and safety reports.
 
 In Play Console, complete Data safety and the content rating questionnaire against the shipped build, select an adults-only audience, enable Restrict Minor Access and supply the child safety contact and published standards. Before launch, verify in-app reporting and member-initiated blocking for direct messages. Review the [user data](https://support.google.com/googleplay/android-developer/answer/10144311), [account deletion](https://support.google.com/googleplay/android-developer/answer/13327111), [user-generated content](https://support.google.com/googleplay/android-developer/answer/9876937) and [child safety](https://support.google.com/googleplay/android-developer/answer/14747720) policies.

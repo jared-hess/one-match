@@ -1,3 +1,5 @@
+import { NotificationSettings } from '../components/NotificationSettings';
+import { useLiveMessaging } from '../lib/useLiveMessaging';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ChevronRight, FileText, Flag, Shield, UserRoundPen } from 'lucide-react';
@@ -10,15 +12,8 @@ import { SwipeDeck } from '../components/normal/SwipeDeck';
 import { getCurrentUser, signInWithGoogle, signOut } from '../lib/auth';
 import { createOwnDeletionRequest, fetchOwnDeletionRequests } from '../lib/deletionRequests';
 import { getVisibleDiscoveryProfile, listActiveDiscoveryProfiles } from '../lib/discoveryProfiles';
-import {
-  fetchMessages,
-  fetchNormalMessagingState,
-  markReceivedMessagesRead,
-  sendCurrentUserMessage,
-  subscribeToConversationMessages,
-  type NormalMessagingState
-} from '../lib/messages';
-import type { DiscoveryProfile, Message, Profile } from '../types';
+import { fetchNormalMessagingState, sendCurrentUserMessage } from '../lib/messages';
+import type { DiscoveryProfile, Profile } from '../types';
 import { PageShell } from '../components/PageShell';
 
 export function SwipePage() {
@@ -85,100 +80,17 @@ export function ProfileDetailPage() {
 }
 
 export function MessagesPage() {
-  const [state, setState] = useState<NormalMessagingState | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [realtimeText, setRealtimeText] = useState('');
-
-  const load = useCallback(async (showLoading = true) => {
-    if (showLoading) {
-      setLoading(true);
-    }
-    setError(null);
-
-    try {
-      const nextState = await fetchNormalMessagingState();
-      setState(nextState);
-      setMessages(nextState.state === 'ready' ? nextState.messages : []);
-      if (nextState.state === 'ready') {
-        void markReceivedMessagesRead(nextState.item.conversation.id);
-      }
-    } catch {
-      setError('Unable to load your conversation.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-
-    fetchNormalMessagingState()
-      .then((nextState) => {
-        if (mounted) {
-          setState(nextState);
-          setMessages(nextState.state === 'ready' ? nextState.messages : []);
-        }
-        if (nextState.state === 'ready') {
-          void markReceivedMessagesRead(nextState.item.conversation.id);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setError('Unable to load your conversation.');
-        }
-      })
-      .finally(() => {
-        if (mounted) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (state?.state !== 'ready') {
-      return;
-    }
-
-    const subscription = subscribeToConversationMessages(state.item.conversation.id, () => {
-      fetchMessages(state.item.conversation.id)
-        .then(setMessages)
-        .catch(() => setRealtimeText('Couldn’t load new messages. Try refreshing.'));
-    });
-    Promise.resolve().then(() => {
-      setRealtimeText(subscription.realtime ? '' : 'Refresh to check for replies.');
-    });
-
-    return subscription.unsubscribe;
-  }, [state]);
-
+  const { data: state, loading, error, sync } = useLiveMessaging(fetchNormalMessagingState);
   const conversation = state?.state === 'ready' ? state.item : null;
-  const currentUserId = state?.currentUserId ?? null;
-  const blockedDescription =
-    state?.state === 'blocked'
-      ? state.description
-      : 'Messaging opens only after You and Jared matched.';
-
   async function handleSend(body: string) {
-    if (!conversation) {
-      return;
-    }
-
+    if (!conversation) throw new Error();
     const result = await sendCurrentUserMessage(conversation.conversation.id, body);
-    if (result.error) {
-      setError('Couldn’t save your changes. Please try again.');
-      return;
-    }
-    await load(false);
+    if (!result.data || result.error) throw new Error();
+    sync();
   }
-
   return (
     <PageShell title="Messages">
+      <NotificationSettings invitation />
       {loading ? (
         <p className="rounded-3xl border border-blush-100 bg-cream-50/80 p-4 text-sm text-ink-600">
           Loading your conversation.
@@ -186,7 +98,7 @@ export function MessagesPage() {
       ) : null}
       {error ? (
         <p className="mb-4 rounded-3xl border border-blush-100 bg-cream-50/80 p-4 text-sm font-bold text-merlot-900">
-          {error}
+          Reconnecting to your conversation…
         </p>
       ) : null}
       {!loading && state?.state === 'blocked' ? (
@@ -195,12 +107,10 @@ export function MessagesPage() {
       {conversation ? (
         <ChatThread
           conversation={conversation}
-          currentUserId={currentUserId}
-          disabledReason={blockedDescription}
-          messages={messages}
-          onRefresh={() => void load(false)}
+          currentUserId={state?.currentUserId ?? null}
+          disabledReason="Messaging opens after a match."
+          messages={state?.state === 'ready' ? state.messages : []}
           onSend={handleSend}
-          statusText={realtimeText}
         />
       ) : null}
     </PageShell>
@@ -388,14 +298,19 @@ export function SettingsPage() {
 
   async function handleSignOut() {
     setBusy(true);
-    await signOut();
-    setStatus('Signed out.');
-    setBusy(false);
+    try {
+      await signOut();
+    } catch {
+      setStatus('Couldn’t sign out. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <PageShell title="Settings">
       <div className="member-settings">
+        <NotificationSettings />
         <div className="settings-group">
           <Link to="/settings/profile" className="settings-row">
             <UserRoundPen size={22} aria-hidden="true" />

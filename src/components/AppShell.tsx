@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from 'react-router-dom';
 import { BottomNav } from './BottomNav';
+import { useAndroidNotifications } from '../lib/useAndroidNotifications';
 
 export function AppShell({
   navigation,
@@ -9,6 +10,7 @@ export function AppShell({
   navigation?: 'operator' | 'participant';
 }) {
   const { pathname } = useLocation();
+  useAndroidNotifications(navigation ? accountId : undefined, navigation === 'operator');
   const isDiscovery = pathname === '/swipe' || pathname === '/operator/demo';
   return (
     <div

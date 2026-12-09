@@ -9,6 +9,7 @@ type MessageInputProps = {
 
 export function MessageInput({ disabled, helperText, onSend }: MessageInputProps) {
   const [body, setBody] = useState('');
+  const [failed, setFailed] = useState(false);
   const [sending, setSending] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -20,9 +21,12 @@ export function MessageInput({ disabled, helperText, onSend }: MessageInputProps
     }
 
     setSending(true);
+    setFailed(false);
     try {
       await onSend(nextBody);
       setBody('');
+    } catch {
+      setFailed(true);
     } finally {
       setSending(false);
     }
@@ -50,6 +54,7 @@ export function MessageInput({ disabled, helperText, onSend }: MessageInputProps
           Send
         </button>
       </div>
+      {failed && <p role="alert">Message couldn’t be sent. Please try again.</p>}
       {helperText && <p className="mt-2 text-xs text-ink-600">{helperText}</p>}
     </form>
   );

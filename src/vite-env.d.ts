@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 /// <reference types="vite-plugin-pwa/client" />
+declare const __ANDROID_PUSH_CONFIGURED__: boolean;
 
 interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string;

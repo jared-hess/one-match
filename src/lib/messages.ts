@@ -35,12 +35,6 @@ export type NormalMessagingState =
       description: string;
     };
 
-export type MessageSubscription = {
-  realtime: boolean;
-  reason: string | null;
-  unsubscribe: () => void;
-};
-
 function uniqueValues(values: Array<string | null | undefined>): string[] {
   return [...new Set(values.filter((value): value is string => Boolean(value)))];
 }
@@ -245,7 +239,12 @@ export async function fetchOperatorMessagingConversations(): Promise<MessagingCo
         currentUserId
       )
     )
-    .filter((item): item is MessagingConversation => Boolean(item));
+    .filter((item): item is MessagingConversation => Boolean(item))
+    .sort((a, b) =>
+      (b.latestMessage?.created_at ?? b.conversation.created_at).localeCompare(
+        a.latestMessage?.created_at ?? a.conversation.created_at
+      )
+    );
 }
 
 export async function fetchOperatorMessagingConversation(
@@ -490,7 +489,8 @@ export async function sendCurrentUserMessage(
 }
 
 export async function markReceivedMessagesRead(
-  conversationId: string
+  conversationId: string,
+  ids: string[]
 ): Promise<MutationResult<Message[]>> {
   const supabase = getSupabase();
 
@@ -507,46 +507,10 @@ export async function markReceivedMessagesRead(
     .from('messages')
     .update({ read_at: new Date().toISOString() })
     .eq('conversation_id', conversationId)
+    .in('id', ids)
     .neq('sender_id', currentUserId)
     .is('read_at', null)
     .select('*');
 
   return { data: data ?? null, error, demoMode: false };
-}
-
-export function subscribeToConversationMessages(
-  conversationId: string,
-  onChange: () => void
-): MessageSubscription {
-  const supabase = getSupabase();
-
-  if (!supabase.available) {
-    return {
-      realtime: false,
-      reason: supabase.reason,
-      unsubscribe: () => undefined
-    };
-  }
-
-  const channel = supabase.client
-    .channel(`messages:${conversationId}`)
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'messages',
-        filter: `conversation_id=eq.${conversationId}`
-      },
-      () => onChange()
-    )
-    .subscribe();
-
-  return {
-    realtime: true,
-    reason: null,
-    unsubscribe: () => {
-      void channel.unsubscribe();
-    }
-  };
 }

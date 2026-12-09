@@ -1,4 +1,5 @@
 import { webcrypto } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -10,6 +11,7 @@ if (!globalThis.crypto) {
 }
 
 export default defineConfig({
+  define: { __ANDROID_PUSH_CONFIGURED__: existsSync('android/app/google-services.json') },
   plugins: [
     react(),
     VitePWA({

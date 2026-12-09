@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { markReceivedMessagesRead } from '../../lib/messages';
 import type { Message } from '../../types';
 import type { MessagingConversation } from '../../lib/messages';
 import { MessageBubble } from './MessageBubble';
@@ -8,8 +10,6 @@ type ChatThreadProps = {
   currentUserId: string | null;
   messages: Message[];
   disabledReason: string;
-  statusText: string;
-  onRefresh: () => void;
   onSend: (body: string) => Promise<void>;
 };
 
@@ -22,8 +22,6 @@ export function ChatThread({
   currentUserId,
   messages,
   disabledReason,
-  statusText,
-  onRefresh,
   onSend
 }: ChatThreadProps) {
   const canSend = Boolean(
@@ -32,6 +30,14 @@ export function ChatThread({
     conversation.relationship.status === 'matched' &&
     conversation.conversation.status === 'open'
   );
+  useEffect(() => {
+    if (!conversation || !currentUserId || document.hidden) return;
+    const ids = messages
+      .filter((m) => !m.read_at && m.sender_id !== currentUserId)
+      .map((m) => m.id);
+    if (ids.length)
+      void markReceivedMessagesRead(conversation.conversation.id, ids).catch(() => undefined);
+  }, [conversation, currentUserId, messages]);
   const otherName = participantName(conversation);
 
   return (
@@ -40,16 +46,6 @@ export function ChatThread({
         <h2 className="font-display text-2xl font-semibold leading-none tracking-[-0.04em] text-merlot-900">
           {otherName === 'Matched user' ? 'Jared' : otherName}
         </h2>
-        <div className="mt-3 flex items-center justify-between gap-3 text-sm leading-6 text-ink-600">
-          <p>{statusText}</p>
-          <button
-            className="shrink-0 rounded-full border border-blush-100 bg-white/80 px-3 py-2 text-xs font-extrabold text-blush-600"
-            onClick={onRefresh}
-            type="button"
-          >
-            Refresh
-          </button>
-        </div>
       </div>
       <div className="min-h-48 space-y-3 py-2">
         {messages.length ? (

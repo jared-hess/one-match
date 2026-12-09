@@ -1,3 +1,5 @@
+import { NotificationSettings } from '../components/NotificationSettings';
+import { useLiveMessaging } from '../lib/useLiveMessaging';
 import { ACTIVE_DEMO_ACCOUNT } from '../lib/demoMode';
 import { signOut } from '../lib/auth';
 import { useCallback, useEffect, useState } from 'react';
@@ -28,10 +30,7 @@ import {
   fetchOperatorMessagingConversation,
   fetchOperatorMessagingConversations,
   fetchMessages,
-  markReceivedMessagesRead,
-  sendCurrentUserMessage,
-  subscribeToConversationMessages,
-  type MessagingConversation
+  sendCurrentUserMessage
 } from '../lib/messages';
 import {
   addOperatorNote,
@@ -47,7 +46,6 @@ import type {
   DiscoveryProfile,
   DiscoveryProfileInsert,
   DiscoveryProfileUpdate,
-  Message,
   RelationshipStatus
 } from '../types';
 
@@ -365,52 +363,10 @@ export function OperatorMatchesPage() {
 }
 
 export function OperatorMessagesPage() {
-  const [conversations, setConversations] = useState<MessagingConversation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async (showLoading = true) => {
-    if (showLoading) {
-      setLoading(true);
-    }
-    setError(null);
-
-    try {
-      setConversations(await fetchOperatorMessagingConversations());
-    } catch {
-      setError('Unable to load Jared conversations.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-
-    fetchOperatorMessagingConversations()
-      .then((nextConversations) => {
-        if (mounted) {
-          setConversations(nextConversations);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setError('Unable to load Jared conversations.');
-        }
-      })
-      .finally(() => {
-        if (mounted) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
+  const { data, loading, error } = useLiveMessaging(fetchOperatorMessagingConversations);
   return (
     <PageShell title="Messages">
+      <NotificationSettings invitation />
       <div className="space-y-4">
         {loading ? (
           <EmptyOperatorState
@@ -418,15 +374,10 @@ export function OperatorMessagesPage() {
             description="Checking open matched conversations."
           />
         ) : null}
-        {error ? <EmptyOperatorState title="Messages unavailable" description={error} /> : null}
-        <ConversationList basePath="/operator/messages" conversations={conversations} />
-        <button
-          className="rounded-full border border-blush-100 bg-cream-50/80 px-4 py-2 text-sm font-extrabold text-blush-600"
-          onClick={() => void load(false)}
-          type="button"
-        >
-          Refresh inbox
-        </button>
+        {error ? (
+          <EmptyOperatorState title="Reconnecting" description="Checking for new conversations…" />
+        ) : null}
+        {data && <ConversationList basePath="/operator/messages" conversations={data} />}
       </div>
     </PageShell>
   );
@@ -434,115 +385,21 @@ export function OperatorMessagesPage() {
 
 export function OperatorMessagesDetailPage() {
   const { id } = useParams();
-  const [conversation, setConversation] = useState<MessagingConversation | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [realtimeText, setRealtimeText] = useState('');
+  return <OperatorThread key={id} id={id!} />;
+}
 
-  const load = useCallback(
-    async (showLoading = true) => {
-      if (!id) {
-        setError('Missing conversation id.');
-        setLoading(false);
-        return;
-      }
-
-      if (showLoading) {
-        setLoading(true);
-      }
-      setError(null);
-
-      try {
-        const nextConversation = await fetchOperatorMessagingConversation(id);
-        setConversation(nextConversation);
-        setMessages(nextConversation ? await fetchMessages(nextConversation.conversation.id) : []);
-        if (nextConversation) {
-          void markReceivedMessagesRead(nextConversation.conversation.id);
-        }
-      } catch {
-        setError('Unable to load this conversation.');
-      } finally {
-        setLoading(false);
-      }
-    },
-    [id]
-  );
-
-  useEffect(() => {
-    let mounted = true;
-
-    if (!id) {
-      Promise.resolve().then(() => {
-        if (mounted) {
-          setError('Missing conversation id.');
-          setLoading(false);
-        }
-      });
-      return () => {
-        mounted = false;
-      };
-    }
-
-    fetchOperatorMessagingConversation(id)
-      .then(async (nextConversation) => {
-        const nextMessages = nextConversation
-          ? await fetchMessages(nextConversation.conversation.id)
-          : [];
-        if (mounted) {
-          setConversation(nextConversation);
-          setMessages(nextMessages);
-        }
-        if (nextConversation) {
-          void markReceivedMessagesRead(nextConversation.conversation.id);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setError('Unable to load this conversation.');
-        }
-      })
-      .finally(() => {
-        if (mounted) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
+function OperatorThread({ id }: { id: string }) {
+  const load = useCallback(async () => {
+    const conversation = await fetchOperatorMessagingConversation(id);
+    return { conversation, messages: conversation ? await fetchMessages(id) : [] };
   }, [id]);
-
-  useEffect(() => {
-    if (!conversation) {
-      return;
-    }
-
-    const subscription = subscribeToConversationMessages(conversation.conversation.id, () => {
-      fetchMessages(conversation.conversation.id)
-        .then(setMessages)
-        .catch(() => setRealtimeText('Couldn’t load new messages. Try refreshing.'));
-    });
-    Promise.resolve().then(() => {
-      setRealtimeText(subscription.realtime ? '' : 'Refresh to check for replies.');
-    });
-
-    return subscription.unsubscribe;
-  }, [conversation]);
-
+  const { data, loading, error, sync } = useLiveMessaging(load, id);
+  const conversation = data?.conversation;
   async function handleSend(body: string) {
-    if (!conversation) {
-      return;
-    }
-
-    const result = await sendCurrentUserMessage(conversation.conversation.id, body);
-    if (result.error) {
-      setError('Couldn’t save your changes. Please try again.');
-      return;
-    }
-    await load(false);
+    const result = await sendCurrentUserMessage(id, body);
+    if (!result.data || result.error) throw new Error();
+    sync();
   }
-
   return (
     <PageShell title="Messages">
       {loading ? (
@@ -551,8 +408,10 @@ export function OperatorMessagesDetailPage() {
           description="Checking relationship and conversation status before enabling replies."
         />
       ) : null}
-      {error ? <EmptyOperatorState title="Message thread unavailable" description={error} /> : null}
-      {!loading && !conversation ? (
+      {error ? (
+        <EmptyOperatorState title="Reconnecting" description="Checking for new messages…" />
+      ) : null}
+      {!loading && !error && !conversation ? (
         <EmptyOperatorState
           title="Start the conversation"
           description="No matched open conversation was found for this route."
@@ -563,10 +422,8 @@ export function OperatorMessagesDetailPage() {
           conversation={conversation}
           currentUserId={conversation.conversation.operator_user_id}
           disabledReason="Jared replies only when the relationship is matched and the conversation is open."
-          messages={messages}
-          onRefresh={() => void load(false)}
+          messages={data?.messages ?? []}
           onSend={handleSend}
-          statusText={realtimeText}
         />
       ) : null}
     </PageShell>
@@ -918,6 +775,7 @@ export function OperatorSettingsPage() {
 
   return (
     <PageShell title="Account settings" description="Review account deletion requests.">
+      <NotificationSettings />
       <div className="space-y-4">
         <div className="settings-group">
           <Link className="settings-row" to="/terms">

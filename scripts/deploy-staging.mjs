@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import process, { loadEnvFile } from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -34,7 +35,8 @@ async function request(api, token, path, { method = 'GET', body, allowMissing = 
   });
   if (allowMissing && response.status === 404) return null;
   if (!response.ok) throw new Error(method + ' ' + path + ' returned HTTP ' + response.status);
-  return response.status === 204 ? null : response.json();
+  const payload = await response.text();
+  return payload ? JSON.parse(payload) : null;
 }
 
 function management(path, options) {
@@ -167,6 +169,74 @@ async function verifyPrivateDeck(supabaseUrl, anonKey) {
   }
 }
 
+async function configurePush(ref) {
+  if (!env.FCM_SERVICE_ACCOUNT_PATH) return;
+  const account = JSON.parse(readFileSync(env.FCM_SERVICE_ACCOUNT_PATH, 'utf8'));
+  const config = JSON.parse(readFileSync('android/app/google-services.json', 'utf8'));
+  if (
+    !account.private_key ||
+    !account.client_email ||
+    !account.project_id ||
+    account.project_id !== config.project_info?.project_id ||
+    !config.client?.some(
+      (c) => c.client_info?.android_client_info?.package_name === 'com.onematch.datejared'
+    )
+  )
+    throw new Error('The Android config and sender must belong to the same Firebase project.');
+  const secret = randomBytes(32).toString('hex');
+  await management('/projects/' + ref + '/secrets', {
+    method: 'POST',
+    body: [
+      {
+        name: 'FCM_SERVICE_ACCOUNT',
+        value: JSON.stringify({
+          project_id: account.project_id,
+          private_key: account.private_key,
+          client_email: account.client_email
+        })
+      },
+      { name: 'PUSH_DISPATCH_SECRET', value: secret }
+    ]
+  });
+  npm(
+    [
+      'exec',
+      '--yes',
+      '--package=' + supabaseCli,
+      '--',
+      'supabase',
+      'functions',
+      'deploy',
+      'deliver-notifications',
+      '--use-api',
+      '--project-ref',
+      ref
+    ],
+    { SUPABASE_ACCESS_TOKEN: env.SUPABASE_ACCESS_TOKEN }
+  );
+  const sql = (query, parameters = []) =>
+    management('/projects/' + ref + '/database/query', {
+      method: 'POST',
+      body: { query, parameters }
+    });
+  await sql('create extension if not exists pg_cron');
+  await sql('create extension if not exists pg_net');
+  await sql(
+    `select case when exists(select 1 from vault.secrets where name='push_dispatch_key')
+    then (select vault.update_secret(id,$1) from vault.secrets where name='push_dispatch_key')::text
+    else vault.create_secret($1,'push_dispatch_key')::text end`,
+    [secret]
+  );
+  await sql('select cron.schedule($1,$2,$3)', [
+    'deliver-chat-notifications',
+    '10 seconds',
+    `select net.http_post(url:='https://${ref}.supabase.co/functions/v1/deliver-notifications',
+      headers:=jsonb_build_object('Authorization','Bearer '||(select decrypted_secret from vault.decrypted_secrets where name='push_dispatch_key')),
+      body:='{}'::jsonb,timeout_milliseconds:=45000)
+      where exists(select 1 from public.push_deliveries where next_attempt<=now())`
+  ]);
+}
+
 async function verifyWebRoutes(siteUrl) {
   const builtHtml = readFileSync('dist/index.html', 'utf8');
   const entryAsset = builtHtml.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
@@ -240,6 +310,7 @@ async function main() {
     supabaseEnv
   );
   await bootstrapOperator(ref);
+  await configurePush(ref);
 
   const keys = await management('/projects/' + ref + '/api-keys');
   const anonKey = keys.find((key) => key.name === 'anon')?.api_key;

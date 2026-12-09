@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ChevronRight, UserRoundPen } from 'lucide-react';
+import { ChevronRight, FileText, Flag, Shield, UserRoundPen } from 'lucide-react';
+import { SupportEmail } from '../components/SupportEmail';
 import { ProfileForm } from '../components/normal/ProfileForm';
 import { fetchOwnProfile } from '../lib/profiles';
 import { ChatThread } from '../components/messages/ChatThread';
 import { ProfileDetailSheet } from '../components/normal/ProfileDetailSheet';
 import { SwipeDeck } from '../components/normal/SwipeDeck';
-import { getCurrentUser, signOut } from '../lib/auth';
+import { getCurrentUser, signInWithGoogle, signOut } from '../lib/auth';
 import { createOwnDeletionRequest, fetchOwnDeletionRequests } from '../lib/deletionRequests';
 import { getVisibleDiscoveryProfile, listActiveDiscoveryProfiles } from '../lib/discoveryProfiles';
 import {
@@ -19,90 +20,6 @@ import {
 } from '../lib/messages';
 import type { DiscoveryProfile, Message, Profile } from '../types';
 import { PageShell } from '../components/PageShell';
-
-function PolicySection({ title, children }: { title: string; children: string }) {
-  return (
-    <section className="rounded-3xl border border-blush-100 bg-cream-50/80 p-4">
-      <h2 className="font-display text-2xl font-semibold tracking-[-0.03em] text-merlot-900">
-        {title}
-      </h2>
-      <p className="mt-2 text-sm leading-6 text-ink-600">{children}</p>
-    </section>
-  );
-}
-
-export function PrivacyPage() {
-  return (
-    <PageShell
-      title="Privacy Policy"
-      description="A plain-language summary of how DateJared handles account, profile, and deletion data for adults 18 and older."
-    >
-      <div className="space-y-4">
-        <PolicySection title="Adults only">
-          DateJared is for people who confirm they are 18 or older. Do not use the service if you
-          are under 18.
-        </PolicySection>
-        <PolicySection title="Minimal data collection">
-          We collect only the details needed for sign-in and dating: Google sign-in identity, email,
-          display name, age confirmation, general city, profile text, choices, matches, messages,
-          and account safety records.
-        </PolicySection>
-        <PolicySection title="Location boundaries">
-          DateJared asks for a general city only. It does not request precise location, background
-          tracking, or live device location.
-        </PolicySection>
-        <PolicySection title="Private profiles">
-          Your account profile is private. The account operator can review incoming likes and
-          matched conversations.
-        </PolicySection>
-        <PolicySection title="Photos and processors">
-          Google provides sign-in. We use a hosting provider to store account details, profiles,
-          photos, likes, messages, and deletion requests.
-        </PolicySection>
-        <PolicySection title="No sale of data">
-          DateJared does not sell personal data. Account data is used to run sign-in, profile
-          completion, matching, messaging, moderation, safety, and deletion workflows.
-        </PolicySection>
-        <PolicySection title="Deletion process">
-          Signed-in users can request account and data deletion in Settings and follow the status
-          there.
-        </PolicySection>
-      </div>
-    </PageShell>
-  );
-}
-
-export function TermsPage() {
-  return (
-    <PageShell
-      title="Terms of Service"
-      description="Use DateJared respectfully, honestly, and only if you are an adult."
-    >
-      <div className="space-y-4">
-        <PolicySection title="Eligibility">
-          You must be 18 or older and able to use this service responsibly. You agree not to
-          misrepresent your age, identity, or intent.
-        </PolicySection>
-        <PolicySection title="Account conduct">
-          Use respectful profile text, messages, and photos. Do not upload illegal, explicit,
-          harassing, or non-consensual content.
-        </PolicySection>
-        <PolicySection title="No public directory">
-          You need an account to browse profiles. Account profiles are private.
-        </PolicySection>
-        <PolicySection title="Safety controls">
-          Jared may review inbound interest, messages, and account signals to keep the experience
-          safe, respond to deletion requests, and close access where needed.
-        </PolicySection>
-        <PolicySection title="Data deletion">
-          You can request deletion of account and profile data from the delete-data route or
-          settings after sign-in. Some records may need short retention for safety, abuse
-          prevention, or operational integrity.
-        </PolicySection>
-      </div>
-    </PageShell>
-  );
-}
 
 export function SwipePage() {
   const [profiles, setProfiles] = useState<DiscoveryProfile[] | null>(null);
@@ -325,19 +242,19 @@ export function DeleteDataPage() {
     setBusy(true);
     setStatus('Submitting your deletion request.');
 
-    const result = await createOwnDeletionRequest();
-
-    if (result.error) {
-      setStatus('Couldn’t save your changes. Please try again.');
-    } else if (result.demoMode) {
-      setStatus(
-        'Demo mode did not write a deletion request. End demo mode and sign in to submit one.'
-      );
-    } else {
+    try {
+      if (!signedIn) {
+        await signInWithGoogle('/delete-data');
+        return;
+      }
+      const result = await createOwnDeletionRequest();
+      if (result.error || result.demoMode) throw new Error();
       setStatus('Deletion request submitted. You can track your request in Settings.');
+    } catch {
+      setStatus('Couldn’t finish your request. Please try again.');
+    } finally {
+      setBusy(false);
     }
-
-    setBusy(false);
   }
 
   return (
@@ -347,8 +264,10 @@ export function DeleteDataPage() {
     >
       <div className="space-y-4">
         <p className="rounded-3xl border border-blush-100 bg-cream-50/80 p-4 text-sm leading-6 text-ink-600">
-          Anonymous visitors cannot create deletion requests because there is no verified account to
-          delete. Sign in with Google, then return here or use Settings to submit the request.
+          Sign in with the Google account you used for DateJared, then select Request deletion. You
+          can do this here in your browser, even after uninstalling the app. If you have lost
+          access, <SupportEmail subject="Account deletion">request help with deletion</SupportEmail>
+          .
         </p>
         <p
           className="rounded-3xl border border-blush-100 bg-white/70 p-4 text-sm font-bold leading-6 text-merlot-900"
@@ -358,11 +277,15 @@ export function DeleteDataPage() {
         </p>
         <button
           className="w-full rounded-full bg-blush-500 px-5 py-3 text-sm font-extrabold text-cream-50 shadow-glow disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-500"
-          disabled={!signedIn || busy}
+          disabled={signedIn === null || busy}
           onClick={() => void handleRequestDeletion()}
           type="button"
         >
-          {busy ? 'Submitting request' : 'Request deletion'}
+          {signedIn === false
+            ? 'Sign in with Google'
+            : busy
+              ? 'Submitting request'
+              : 'Request deletion'}
         </button>
         <Link className="inline-flex text-sm font-bold text-blush-600" to="/privacy">
           Read the privacy policy
@@ -422,7 +345,7 @@ export function SettingsPage() {
   const [requests, setRequests] = useState<
     Array<{ id: string; status: string; requested_at: string }>
   >([]);
-  const [status, setStatus] = useState<string>('Loading account controls.');
+  const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -434,11 +357,6 @@ export function SettingsPage() {
           status: request.status,
           requested_at: request.requested_at
         }))
-      );
-      setStatus(
-        nextRequests.length
-          ? 'Deletion request history loaded.'
-          : 'No deletion request is currently on file for this account.'
       );
     } catch {
       setStatus('Unable to load settings.');
@@ -477,37 +395,38 @@ export function SettingsPage() {
 
   return (
     <PageShell title="Settings">
-      <div className="space-y-4">
-        <Link
-          to="/settings/profile"
-          className="flex min-h-14 items-center gap-3 rounded-3xl border border-blush-100 bg-white p-4 font-bold text-merlot-900"
-        >
-          <UserRoundPen size={22} aria-hidden="true" />
-          Edit profile
-          <ChevronRight className="ml-auto" size={18} aria-hidden="true" />
-        </Link>
+      <div className="member-settings">
+        <div className="settings-group">
+          <Link to="/settings/profile" className="settings-row">
+            <UserRoundPen size={22} aria-hidden="true" />
+            Edit profile
+            <ChevronRight className="ml-auto" size={18} aria-hidden="true" />
+          </Link>
+          <Link to="/privacy" className="settings-row">
+            <Shield size={22} aria-hidden="true" /> Privacy policy
+            <ChevronRight className="ml-auto" size={18} aria-hidden="true" />
+          </Link>
+          <Link to="/terms" className="settings-row">
+            <FileText size={22} aria-hidden="true" /> Terms of Service
+            <ChevronRight className="ml-auto" size={18} aria-hidden="true" />
+          </Link>
+          <Link to="/child-safety" className="settings-row">
+            <Flag size={22} aria-hidden="true" /> Child safety standards
+            <ChevronRight className="ml-auto" size={18} aria-hidden="true" />
+          </Link>
+        </div>
         {state?.profileSaved && (
           <p role="status" className="text-sm text-ink-600">
             Profile updated.
           </p>
         )}
-        <section className="rounded-3xl border border-blush-100 bg-cream-50/80 p-4">
-          <h2 className="font-display text-2xl font-semibold tracking-[-0.03em] text-merlot-900">
-            Privacy
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-ink-600">
-            Your account profile is private. Only your city is requested.
-          </p>
-        </section>
-        <section className="rounded-3xl border border-blush-100 bg-white/70 p-4">
-          <h2 className="font-display text-2xl font-semibold tracking-[-0.03em] text-merlot-900">
-            Delete data
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-ink-600" role="status">
+        <section className="border-t border-blush-100 pt-5">
+          <h2 className="font-display text-lg font-bold text-merlot-900">Account</h2>
+          <p className="text-sm leading-6 text-ink-600 empty:hidden" role="status">
             {status}
           </p>
           <button
-            className="mt-4 inline-flex min-h-11 items-center text-sm font-bold text-blush-600 underline underline-offset-4"
+            className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-blush-600"
             disabled={busy}
             onClick={() => void handleRequestDeletion()}
             type="button"

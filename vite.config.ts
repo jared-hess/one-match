@@ -13,8 +13,13 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.js',
       registerType: 'autoUpdate',
       includeAssets: [
+        'welcome-table.jpg',
+        'google-g.png',
         'favicon.svg',
         'apple-touch-icon.svg',
         'pwa-192.svg',

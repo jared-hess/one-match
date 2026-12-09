@@ -919,6 +919,20 @@ export function OperatorSettingsPage() {
   return (
     <PageShell title="Account settings" description="Review account deletion requests.">
       <div className="space-y-4">
+        <div className="settings-group">
+          <Link className="settings-row" to="/terms">
+            Terms of Service
+          </Link>
+          <Link className="settings-row" to="/privacy">
+            Privacy Policy
+          </Link>
+          <Link className="settings-row" to="/child-safety">
+            Child safety standards
+          </Link>
+          <Link className="settings-row" to="/delete-data">
+            Request account deletion
+          </Link>
+        </div>
         <button
           className="font-bold underline"
           onClick={() =>

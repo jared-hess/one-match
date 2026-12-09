@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { getSupabase } from '../lib/supabase';
-import { fetchOwnProfile } from '../lib/profiles';
+import { acceptCurrentTerms, fetchOwnProfile, TERMS_VERSION } from '../lib/profiles';
 import { signInWithGoogle } from '../lib/auth';
 import type { Profile } from '../types';
 import { ProfileForm } from './normal/ProfileForm';
@@ -39,17 +39,23 @@ export function AuthGate() {
   if (userId) return <SignedInApp key={userId} />;
   return (
     <main className="sign-in-screen">
-      <div className="sign-in-brand">
-        <img src="/brand-mark.svg" alt="" width="80" height="80" />
-        <h1>
-          Date<span>Jared</span>
-        </h1>
-      </div>
-      <div className="sign-in-action">
+      <img className="sign-in-photo" src="/welcome-table.jpg" alt="" fetchPriority="high" />
+      <div className="sign-in-panel">
+        <div className="sign-in-brand">
+          <img src="/brand-mark.svg" alt="" width="60" height="60" />
+          <h1>
+            Date<span>Jared</span>
+          </h1>
+        </div>
         <button className="google-sign-in" disabled={busy} aria-busy={busy} onClick={signIn}>
-          <img src="/google-sign-in-light.png" alt="Sign in with Google" />
+          <img src="/google-g.png" width="20" height="20" alt="" />
+          <span>Sign in with Google</span>
         </button>
         {error && <p role="alert">Sign-in is unavailable. Please try again.</p>}
+        <p className="sign-in-fine-print">
+          By signing in, you agree to our <Link to="/terms">Terms of Service</Link>.
+          <br /> Learn how we use your data in our <Link to="/privacy">Privacy Policy</Link>.
+        </p>
       </div>
     </main>
   );
@@ -88,6 +94,12 @@ function SignedInApp() {
   if (profile === undefined) return <main aria-busy="true" />;
   const operator = profile?.role === 'operator';
   if (
+    profile &&
+    (operator || (profile.age_confirmed && profile.onboarding_completed_at)) &&
+    profile.terms_version !== TERMS_VERSION
+  )
+    return <TermsReview userId={profile.user_id} onAccept={refresh} />;
+  if (
     operator &&
     sessionStorage.getItem(ACTIVE_DEMO_ACCOUNT) === profile.user_id &&
     pathname !== '/operator/demo'
@@ -106,5 +118,41 @@ function SignedInApp() {
       accountId={profile!.user_id}
       navigation={pathname === '/operator/demo' ? undefined : operator ? 'operator' : 'participant'}
     />
+  );
+}
+
+function TermsReview({ userId, onAccept }: { userId: string; onAccept: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function accept() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await acceptCurrentTerms(userId);
+      onAccept();
+    } catch {
+      setBusy(false);
+      setFailed(true);
+    }
+  }
+  return (
+    <main className="policy mx-auto max-w-md px-6 py-12">
+      <h1 className="font-display text-3xl font-bold text-merlot-900">Review our terms</h1>
+      <p className="my-4">
+        Please read the <Link to="/terms">Terms of Service</Link> before continuing. Our{' '}
+        <Link to="/privacy">Privacy Policy</Link> explains how DateJared handles your data.
+      </p>
+      <button
+        className="w-full rounded-full bg-blush-500 px-5 py-3 font-bold text-white"
+        disabled={busy}
+        onClick={accept}
+      >
+        Agree and continue
+      </button>
+      {failed && <p role="alert">Couldn’t save your choice. Please try again.</p>}
+      <Link className="mt-5 inline-block text-sm" to="/delete-data">
+        Request account deletion
+      </Link>
+    </main>
   );
 }

@@ -7,15 +7,14 @@ import {
 import { AppShell } from './components/AppShell';
 import { AuthGate } from './components/AuthGate';
 import { AuthCallbackPage } from './routes/AuthCallbackPage';
+import { ChildSafetyPage, PrivacyPage, TermsPage } from './routes/PolicyPages';
 import {
   DeleteDataPage,
   EditProfilePage,
   MessagesPage,
-  PrivacyPage,
   ProfileDetailPage,
   SettingsPage,
-  SwipePage,
-  TermsPage
+  SwipePage
 } from './routes/NormalPages';
 import {
   OperatorDemoPage,
@@ -38,6 +37,7 @@ const appRouteObjects: RouteObject[] = [
     children: [
       { path: 'privacy', element: <PrivacyPage /> },
       { path: 'terms', element: <TermsPage /> },
+      { path: 'child-safety', element: <ChildSafetyPage /> },
       { path: 'delete-data', element: <DeleteDataPage /> }
     ]
   },

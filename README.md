@@ -10,7 +10,16 @@ This repository contains a React, Supabase, and Capacitor matching app MVP.
 - Policy and legal pages:
   - `/privacy`
   - `/terms`
+  - `/child-safety`
   - `/delete-data`
+
+## Google Play release
+
+Use stable, public HTTPS URLs on the released site for the privacy policy, account deletion page and child safety standards. Verify that all three open when signed out. Configure the support mailbox shown on the policy pages, test delivery and replies, and designate a person to handle privacy and safety reports.
+
+In Play Console, complete Data safety and the content rating questionnaire against the shipped build, select an adults-only audience, enable Restrict Minor Access and supply the child safety contact and published standards. Before launch, verify in-app reporting and member-initiated blocking for direct messages. Review the [user data](https://support.google.com/googleplay/android-developer/answer/10144311), [account deletion](https://support.google.com/googleplay/android-developer/answer/13327111), [user-generated content](https://support.google.com/googleplay/android-developer/answer/9876937) and [child safety](https://support.google.com/googleplay/android-developer/answer/14747720) policies.
+
+Deletion requests require fulfillment. Verify ownership, locate the account by its authentication user ID, remove its files in the member-photos bucket through the Storage API, then delete the authentication user through the admin interface. Account-linked profile, matching, conversation, message, note and request records cascade on user deletion. Verify removal of files and records before confirming fulfillment. Changing the request status alone leaves the account and files in place. Handle safety evidence subject to any legally required preservation or reporting obligations.
 
 ## Stack
 

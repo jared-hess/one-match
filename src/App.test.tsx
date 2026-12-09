@@ -65,6 +65,7 @@ function createInboundContext(
       good_first_date: 'A small table near a window',
       social_link: null,
       photo_urls: [],
+      terms_version: profiles.TERMS_VERSION,
       age_confirmed: true,
       onboarding_completed_at: null,
       created_at: '2026-06-12T00:00:00.000Z',
@@ -155,8 +156,17 @@ describe('App', () => {
     render(<RouterProvider router={createTestRouter(['/'])} />);
     expect(screen.getByRole('heading', { name: /date\s*jared/i })).toBeInTheDocument();
     const button = screen.getByRole('button', { name: 'Sign in with Google' });
-    expect(button.querySelector('img')).toHaveAttribute('src', '/google-sign-in-light.png');
+    expect(button).toHaveTextContent('Sign in with Google');
+    expect(button.querySelector('img')).toHaveAttribute('src', '/google-g.png');
     expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute(
+      'href',
+      '/terms'
+    );
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute(
+      'href',
+      '/privacy'
+    );
   });
 
   it('renders privacy and terms copy with Play Store safety boundaries', () => {
@@ -205,7 +215,11 @@ describe('App', () => {
       screen.getByRole('heading', { name: /request account and data deletion/i })
     ).toBeInTheDocument();
     expect(await screen.findByText(/Sign in with Google first/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /request deletion/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /sign in with google/i })).toBeEnabled();
+    expect(screen.getByRole('link', { name: /help with deletion/i })).toHaveAttribute(
+      'href',
+      expect.stringContaining('mailto:support@datejared.com')
+    );
   });
 
   it('does not create a Supabase client when public env is missing', () => {
@@ -522,6 +536,7 @@ describe('App', () => {
         good_first_date: null,
         social_link: null,
         photo_urls: [],
+        terms_version: profiles.TERMS_VERSION,
         age_confirmed: true,
         onboarding_completed_at: null,
         created_at: '2026-06-12T00:00:00.000Z',
@@ -558,6 +573,25 @@ describe('App', () => {
     render(<RouterProvider router={createTestRouter(['/swipe'])} />);
     expect(await screen.findByRole('heading', { name: 'Create your profile' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('asks existing accounts to accept the published terms before opening discovery', async () => {
+    signedIn('user');
+    vi.spyOn(discovery, 'listActiveDiscoveryProfiles').mockResolvedValue(fallbackDiscoveryProfiles);
+    const profile = {
+      ...createInboundContext().userProfile!,
+      onboarding_completed_at: '2026-01-01'
+    };
+    vi.mocked(profiles.fetchOwnProfile)
+      .mockResolvedValueOnce({ ...profile, terms_version: null })
+      .mockResolvedValue(profile);
+    const accept = vi.spyOn(profiles, 'acceptCurrentTerms').mockResolvedValue(undefined);
+    render(<RouterProvider router={createTestRouter(['/swipe'])} />);
+    const agree = await screen.findByRole('button', { name: 'Agree and continue' });
+    expect(screen.queryByRole('button', { name: 'Like' })).not.toBeInTheDocument();
+    fireEvent.click(agree);
+    await screen.findByRole('button', { name: 'Like' });
+    expect(accept).toHaveBeenCalledWith(profile.user_id);
   });
 
   it('edits a registered profile from Settings and discards a cancelled draft', async () => {

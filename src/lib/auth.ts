@@ -52,7 +52,10 @@ export async function getAuthState(): Promise<AuthState> {
   return { session, user, profile };
 }
 
-export async function signInWithGoogle(): Promise<void> {
+const returnAfterSignIn = 'datejared.auth.return';
+
+export async function signInWithGoogle(returnTo?: '/delete-data'): Promise<void> {
+  sessionStorage.removeItem(returnAfterSignIn);
   const supabase = getSupabase();
 
   if (!supabase.available) {
@@ -60,6 +63,7 @@ export async function signInWithGoogle(): Promise<void> {
   }
 
   const native = Capacitor.isNativePlatform();
+  if (returnTo) sessionStorage.setItem(returnAfterSignIn, returnTo);
   const { data, error } = await supabase.client.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -94,6 +98,9 @@ export async function signOut(): Promise<void> {
 }
 
 export async function handleAuthCallback(): Promise<string> {
+  const returnTo = sessionStorage.getItem(returnAfterSignIn);
+  sessionStorage.removeItem(returnAfterSignIn);
+  if (returnTo === '/delete-data') return returnTo;
   const state = await getAuthState();
   return getPostAuthRoute(state.profile);
 }

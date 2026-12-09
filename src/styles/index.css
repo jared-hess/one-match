@@ -51,83 +51,203 @@ textarea {
 }
 
 .sign-in-screen {
-  isolation: isolate;
-  overflow: hidden;
   position: relative;
-  min-height: 100dvh;
+  isolation: isolate;
   display: grid;
-  align-content: center;
-  justify-items: center;
-  padding: max(2rem, env(safe-area-inset-top)) 1.5rem max(3rem, env(safe-area-inset-bottom));
-  background: radial-gradient(ellipse at 50% 30%, #5e3044, #422234 65%, #311728);
+  align-items: end;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: #381e2b;
   color: #fff5ec;
 }
-.sign-in-screen::before,
+.sign-in-photo,
+.sign-in-screen::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.sign-in-photo {
+  z-index: -2;
+  object-fit: cover;
+  object-position: 50% 42%;
+}
 .sign-in-screen::after {
   content: '';
-  position: absolute;
   z-index: -1;
-  width: 110vmax;
-  height: 46vmax;
-  border: clamp(1.5rem, 5vmin, 4rem) solid #f1abb3;
-  border-radius: 50%;
-  opacity: 0.045;
-  pointer-events: none;
-  transform: rotate(-48deg);
+  background: linear-gradient(
+    180deg,
+    transparent 30%,
+    rgba(51, 23, 34, 0.12) 50%,
+    rgba(51, 23, 34, 0.85) 78%,
+    #331722 100%
+  );
 }
-.sign-in-screen::before {
-  right: 56%;
-  bottom: 29%;
-}
-.sign-in-screen::after {
-  left: 54%;
-  top: 39%;
+.sign-in-panel {
+  width: min(100%, 27rem);
+  margin: 0 auto;
+  padding: 2rem max(1.5rem, env(safe-area-inset-right))
+    max(2rem, calc(env(safe-area-inset-bottom) + 1.25rem)) max(1.5rem, env(safe-area-inset-left));
 }
 .sign-in-brand {
-  display: grid;
-  justify-items: center;
-  gap: 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: clamp(2rem, 5.5dvh, 3.25rem);
 }
 .sign-in-brand img {
-  width: clamp(4rem, 8vw, 5.5rem);
+  width: clamp(2.75rem, 13vw, 4.5rem);
   height: auto;
 }
 .sign-in-brand h1 {
   font-family: Manrope, system-ui, sans-serif;
-  font-size: clamp(3.75rem, 9vw, 6.25rem);
+  font-size: clamp(2.9rem, 12vw, 4.5rem);
   font-weight: 600;
-  letter-spacing: -0.055em;
-  line-height: 1.06;
+  letter-spacing: -0.065em;
+  line-height: 1.1;
 }
 .sign-in-brand span {
   font-weight: 800;
 }
-.sign-in-action {
-  position: relative;
-  margin-top: clamp(2.25rem, 6vh, 3.5rem);
-  text-align: center;
-}
 .google-sign-in {
-  display: block;
-  border-radius: 9999px;
-  padding: 0;
-  transition: box-shadow 0.15s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 3.125rem;
+  padding: 0.75rem;
+  gap: 10px;
+  border: 1px solid #747775;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f1f1f;
+  font:
+    500 0.9375rem/1.25rem 'Google Sans',
+    Roboto,
+    Arial,
+    sans-serif;
+  transition: background-color 0.15s;
 }
 .google-sign-in img {
-  display: block;
-  height: 46px;
-  width: auto;
+  width: 20px;
+  height: auto;
 }
-.google-sign-in:hover,
+.google-sign-in:hover {
+  background: #f7f8f8;
+}
+.google-sign-in:active {
+  background: #eaebeb;
+}
 .google-sign-in:focus-visible {
-  box-shadow: 0 0 0 4px rgb(255 255 255 / 0.15);
+  outline: 3px solid #f0afb5;
+  outline-offset: 4px;
 }
 .google-sign-in:disabled {
-  opacity: 0.75;
+  opacity: 0.8;
 }
-.sign-in-action p {
+.sign-in-panel [role='alert'] {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  text-align: center;
+}
+.sign-in-fine-print {
+  margin: 0.9rem auto 0;
+  color: #f3dade;
+  text-align: center;
+  font:
+    400 0.78rem/1.65 system-ui,
+    sans-serif;
+}
+.sign-in-fine-print a,
+.policy a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.sign-in-fine-print a {
+  color: #fff5ec;
+}
+.policy {
+  color: rgb(var(--color-ink-600));
+  line-height: 1.65;
+}
+.policy > a {
+  display: inline-block;
+  margin-bottom: 1.5rem;
+  font-size: 0.875rem;
+}
+.policy h2 {
+  margin: 1.5rem 0 0.4rem;
+  color: rgb(var(--color-merlot-900));
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.policy p + p {
+  margin-top: 0.75rem;
+}
+.policy a {
+  color: rgb(var(--color-blush-600));
+  overflow-wrap: anywhere;
+}
+.policy footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  border-top: 1px solid rgb(var(--color-blush-100));
+  padding-top: 1rem;
   margin-top: 1rem;
   font-size: 0.875rem;
+}
+@media (min-width: 48rem) and (min-aspect-ratio: 6/5) {
+  .sign-in-screen {
+    grid-template-columns: 54% 46%;
+    align-items: center;
+  }
+  .sign-in-photo {
+    width: 54%;
+    object-position: 50% 52%;
+  }
+  .sign-in-screen::after {
+    display: none;
+  }
+  .sign-in-panel {
+    grid-column: 2;
+    padding: 2rem;
+  }
+}
+.member-profile input:not([type]),
+.member-profile textarea {
+  font-weight: 400;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.member-settings {
+  display: grid;
+  gap: 1.5rem;
+}
+.settings-group {
+  overflow: hidden;
+  border: 1px solid rgb(var(--color-blush-100));
+  border-radius: 1rem;
+  background: white;
+}
+.settings-row {
+  display: flex;
+  min-height: 3.75rem;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.75rem 1rem;
+  color: rgb(var(--color-merlot-900));
+  font-weight: 600;
+}
+.settings-row + .settings-row {
+  border-top: 1px solid rgb(var(--color-blush-100));
+}
+.settings-row:hover,
+.settings-row:focus-visible {
+  background: rgb(var(--color-blush-50));
 }
 .app-nav {
   padding-bottom: max(0.25rem, env(safe-area-inset-bottom));

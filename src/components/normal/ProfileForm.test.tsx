@@ -5,7 +5,7 @@ import { getSupabase } from '../../lib/supabase';
 import { upsertOwnProfile } from '../../lib/profiles';
 
 vi.mock('../../lib/supabase', () => ({ getSupabase: vi.fn() }));
-vi.mock('../../lib/profiles', () => ({ upsertOwnProfile: vi.fn() }));
+vi.mock('../../lib/profiles', () => ({ TERMS_VERSION: '2026-12-08', upsertOwnProfile: vi.fn() }));
 
 it('keeps selected photos and form details after an upload failure, then saves them together on retry', async () => {
   const upload = vi
@@ -53,6 +53,7 @@ it('keeps selected photos and form details after an upload failure, then saves t
     expect.objectContaining({
       display_name: 'Alex',
       user_id: 'member',
+      terms_version: '2026-12-08',
       photo_urls: upload.mock.calls.slice(2).map((call) => call[0])
     })
   );

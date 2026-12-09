@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { updateOwnProfile, upsertOwnProfile } from '../../lib/profiles';
+import { TERMS_VERSION, updateOwnProfile, upsertOwnProfile } from '../../lib/profiles';
 import { getSupabase } from '../../lib/supabase';
 import {
   getMemberPhotoPreviews,
@@ -31,7 +31,7 @@ export function ProfileForm({
   const [form, setForm] = useState<FormState>(() => ({
     display_name: profile?.display_name ?? '',
     city: profile?.city ?? '',
-    age_confirmed: profile?.age_confirmed ?? false,
+    age_confirmed: Boolean(onCancel && profile?.age_confirmed),
     bio: profile?.bio ?? '',
     looking_for: profile?.looking_for ?? '',
     good_first_date: profile?.good_first_date ?? '',
@@ -110,6 +110,7 @@ export function ProfileForm({
               user_id: user.id,
               email: user.email ?? null,
               age_confirmed: form.age_confirmed,
+              terms_version: TERMS_VERSION,
               onboarding_completed_at: new Date().toISOString()
             });
 
@@ -138,7 +139,7 @@ export function ProfileForm({
   }
 
   return (
-    <form className="py-4" onSubmit={handleSubmit}>
+    <form className="member-profile py-4" onSubmit={handleSubmit}>
       <h1 className="font-display text-4xl font-semibold leading-none tracking-[-0.04em] text-merlot-900">
         {editing ? 'Edit profile' : 'Create your profile'}
       </h1>
@@ -147,8 +148,7 @@ export function ProfileForm({
           Add your name and city to get started.
         </p>
       )}
-      <fieldset disabled={submitting} className="mt-6 space-y-4">
-        <ProfilePhotoPicker photos={photos} onChange={setPhotos} previews={previews} />
+      <fieldset disabled={submitting} className="mt-7 space-y-5">
         <label className="block text-sm font-bold text-ink-900">
           Display name
           <input
@@ -176,9 +176,18 @@ export function ProfileForm({
               required
               type="checkbox"
             />
-            I confirm I am 18 or older.
+            <span>
+              I confirm I am 18 or older and agree to the{' '}
+              <a href="/terms" className="underline">
+                Terms of Service
+              </a>
+              .
+            </span>
           </label>
         )}
+        <div className="border-y border-blush-100 py-6">
+          <ProfilePhotoPicker photos={photos} onChange={setPhotos} previews={previews} />
+        </div>
         <label className="block text-sm font-bold text-ink-900">
           Bio (optional)
           <textarea

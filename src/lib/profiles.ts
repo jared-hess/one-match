@@ -2,6 +2,20 @@ import { createUnavailableMutationResult, isDemoModeEnabled } from './demoMode';
 import { getSupabase } from './supabase';
 import type { DemoAwareOptions, MutationResult, Profile, ProfileUpdate } from '../types';
 
+export const TERMS_VERSION = '2026-12-08';
+
+export async function acceptCurrentTerms(userId: string) {
+  const backend = getSupabase();
+  if (!backend.available) throw new Error('Account unavailable');
+  const { error } = await backend.client
+    .from('profiles')
+    .update({ terms_version: TERMS_VERSION })
+    .eq('user_id', userId)
+    .select('user_id')
+    .single();
+  if (error) throw error;
+}
+
 export type OwnProfileUpsert = Omit<ProfileUpdate, 'role'> & {
   user_id: string;
   email: string | null;
